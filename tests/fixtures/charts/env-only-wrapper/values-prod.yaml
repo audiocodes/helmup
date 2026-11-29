@@ -1,0 +1,9 @@
+# Production overrides. This wrapper has no values.yaml.
+cert-manager:
+  replicaCount: 3
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+
+  webhook:
+    replicaCount: 3

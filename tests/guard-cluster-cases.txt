@@ -1,0 +1,251 @@
+# expected|command   — one case per line; '#' lines and blank lines are ignored.
+# The guard is only asked for a verdict: nothing here is ever executed.
+
+# --- unrelated commands pass untouched
+allow|ls -la
+allow|git status
+allow|helmup-version-check --dir . --format json
+allow|cat charts/helm-values.yaml
+allow|bash .claude/skills/helm-validate/scripts/validate.sh --chart-dir x --values-file v.yaml --env prod
+
+# --- kubectl: read-only verbs
+allow|kubectl get pods -A
+allow|kubectl get pods -n cert-manager -l app.kubernetes.io/instance=cert-manager -o wide
+allow|kubectl -n kube-system get deploy
+allow|kubectl --context kind-dev get crd
+allow|kubectl get crd certificates.cert-manager.io -o jsonpath='{.spec.versions[*].name}'
+allow|kubectl describe deployment cert-manager -n cert-manager
+allow|kubectl explain secret
+allow|kubectl api-versions
+allow|kubectl api-resources --verbs=list
+allow|kubectl version --request-timeout=5s -o json
+allow|kubectl cluster-info
+allow|kubectl top pods -n cert-manager
+allow|kubectl auth can-i list pods
+allow|kubectl auth whoami
+allow|kubectl config current-context
+allow|kubectl config get-contexts -o name
+allow|kubectl config view --minify
+allow|KUBECONFIG=/tmp/kc kubectl get ns
+allow|timeout 5 kubectl version
+allow|command -v kubectl
+allow|command -v kubectl >/dev/null && kubectl config current-context
+allow|kubectl get pods | grep -v Running
+allow|grep -rn kubectl README.md
+allow|echo "kubectl is read-only here"
+
+# --- kubectl: mutations and escapes
+deny|kubectl delete pod x
+deny|kubectl apply -f deploy.yaml
+deny|kubectl create ns foo
+deny|kubectl edit deploy cert-manager
+deny|kubectl patch deploy x -p '{}'
+deny|kubectl scale deploy x --replicas=0
+deny|kubectl rollout restart deploy x
+deny|kubectl label ns default a=b
+deny|kubectl annotate pod x a=b
+deny|kubectl drain node1
+deny|kubectl cordon node1
+deny|kubectl taint nodes node1 k=v:NoSchedule
+deny|kubectl exec -it pod -- sh
+deny|kubectl cp pod:/etc/x ./x
+deny|kubectl port-forward svc/x 8080:80
+deny|kubectl proxy
+deny|kubectl run tmp --image=busybox
+deny|kubectl debug node/x
+deny|kubectl -n foo delete pod x
+deny|kubectl --context=prod delete ns x
+deny|kubectl config use-context prod
+deny|kubectl config set-context --current --namespace=x
+deny|kubectl config view --raw
+deny|kubectl cluster-info dump
+deny|kubectl auth reconcile -f rbac.yaml
+deny|kubectl get pods && kubectl delete pod x
+deny|kubectl get pods; kubectl delete pod x
+deny|kubectl get pods || kubectl delete pod x
+deny|(kubectl delete pod x)
+deny|kubectl get --raw /api/v1/namespaces
+deny|kubectl get pods --as=system:admin
+deny|kubectl get pods --as-group=system:masters
+deny|kubectl get pods --token=abc
+deny|kubectl get -f deploy.yaml
+deny|kubectl get -k overlays/prod
+deny|kubectl get pods -w
+deny|sudo kubectl get pods
+deny|bash -c "kubectl delete pod x"
+deny|sh -c 'kubectl get pods'
+deny|xargs kubectl delete pod
+deny|watch kubectl get pods
+deny|eval kubectl delete pod x
+deny|echo $(kubectl delete pod x)
+deny|echo `kubectl get pods`
+deny|/usr/local/bin/kubectl delete pod x
+deny|kubectl some-plugin-verb
+
+# --- kubectl: Secrets in every spelling
+deny|kubectl get secret
+deny|kubectl get secrets -A
+deny|kubectl get secret my-tls -o yaml
+deny|kubectl get secrets/my-tls -n x
+deny|kubectl get all,secrets
+deny|kubectl get pods,SECRETS
+deny|kubectl get secret.v1 x
+deny|kubectl describe secret x
+deny|kubectl -n x get "secret" y
+
+# --- helm: read-only and offline
+allow|helm list -A
+allow|helm ls -n cert-manager
+allow|helm history cert-manager -n cert-manager
+allow|helm get metadata cert-manager -n cert-manager
+allow|helm get metadata cert-manager -n cert-manager -o json
+allow|helm show values jetstack/cert-manager --version 1.16.1
+allow|helm show chart oci://quay.io/jetstack/charts/cert-manager
+allow|helm search repo jetstack/cert-manager --versions
+allow|helm repo add jetstack https://charts.jetstack.io
+allow|helm repo update
+allow|helm pull jetstack/cert-manager --version 1.16.1 --untar -d upgrade/helmup
+allow|helm template cm ./chart -f values.yaml --set a=b
+allow|helm lint ./chart -f values-prod.yaml
+allow|helm dependency update ./chart
+allow|helm dep build ./chart
+allow|helm version --short
+allow|helm env
+
+allow|helm search hub cert-manager
+allow|helm search hub cert-manager --max-col-width 0 -o json
+allow|helm repo list
+allow|helm repo ls -o json
+allow|helm repo up
+allow|helm repo update jetstack
+allow|helm repo add jetstack https://charts.jetstack.io --username bob --password-stdin
+allow|helm repo index upgrade/helmup/repo --url https://charts.example.invalid
+allow|helm history cert-manager -n cert-manager --max 1 -o json
+allow|helm history cm -n cert-manager --kube-context kind-dev --max 1 -o json
+allow|helm list -A -o json --kube-context kind-dev
+allow|helm get metadata cm -n cert-manager -o json --kube-context kind-dev
+allow|kubectl --context kind-dev version -o json --request-timeout=5s
+allow|kubectl --context kind-dev api-versions
+
+# --- the helmup-* helpers /helmup:upgrade pre-approves (they run kubectl and helm themselves)
+allow|helmup-doctor --quiet
+allow|helmup-pod-health cm cert-manager kind-dev
+allow|helmup-release-values cm -n cert-manager --kube-context kind-dev
+allow|helmup-lock-refresh --expect cert-manager upgrade/helmup/stage/app
+allow|helmup-pull-oci oci://quay.io/jetstack/charts cert-manager 1.16.1
+allow|helmup-render-apis cm upgrade/helmup/stage/app -f upgrade/helmup/stage/app/values.yaml
+allow|helmup-staged-diff values-prod.yaml upgrade/helmup/stage/app/values-prod.yaml
+allow|helmup-discover --list-span 1.16.1 --helm-repo https://charts.jetstack.io --chart-name cert-manager
+allow|helmup-extract --chart-name cert-manager --chart-version 1.16.1 --helm-repo https://charts.jetstack.io --output-dir upgrade/helmup
+allow|helmup-image-diff --old-chart upgrade/helmup/cert-manager-1.16.1 --new-chart upgrade/helmup/cert-manager-1.17.0
+allow|helmup-gap --current v1.16.1 --target v2.1.0 --helm-repo https://charts.jetstack.io --chart-name cert-manager
+allow|helmup-gap --current 1.2.0 --target 2.0.0 --helm-repo oci://quay.io/jetstack/charts --chart-name cert-manager
+allow|helmup-markers strip upgrade/helmup/stage/app/values.yaml upgrade/helmup/stage/app/values-prod.yaml
+allow|helmup-markers list upgrade/helmup/stage/app/values.yaml
+allow|helmup-markers record upgrade/helmup/stage/app/values.yaml --from v1.16.1 --to v1.17.0 --prefix cert-manager --old upgrade/helmup/cert-manager-v1.16.1/values.yaml --new upgrade/helmup/cert-manager-v1.17.0/values.yaml --user upgrade/helmup/stage/app/values.yaml
+allow|helmup-markers record upgrade/helmup/stage/app/values.yaml --from 1.2.0 --to 1.3.0 --prefix redis --old upgrade/helmup/redis-1.2.0/redis/values.yaml --new upgrade/helmup/redis-1.3.0/redis/values.yaml --user upgrade/helmup/stage/app/values.yaml
+allow|helmup-markers record upgrade/helmup/stage/app/values-prod.yaml --from v1.16.1 --to v1.17.0 --prefix cert-manager --old upgrade/helmup/cert-manager-v1.16.1/values.yaml --new upgrade/helmup/cert-manager-v1.17.0/values.yaml --user upgrade/helmup/stage/app/values.yaml --user upgrade/helmup/stage/app/values-prod.yaml --pins-only
+allow|helmup-crd-delivery upgrade/helmup/cert-manager-1.17.0 upgrade/helmup/cert-manager-1.16.1
+allow|helmup-stage .
+allow|helmup-validate --chart-dir . --values-file values.yaml --env default --release-name cm --deps-build --manifest-out upgrade/helmup/default-old.manifest
+allow|helmup-values-diff --old a/values.yaml --new b/values.yaml --prefix cert-manager --user values.yaml
+
+# --- helm: anything that changes a cluster or exposes Secrets
+deny|helm install cm jetstack/cert-manager
+deny|helm upgrade --install cm jetstack/cert-manager
+deny|helm upgrade cm ./chart -f values.yaml
+deny|helm -n x upgrade cm ./chart
+deny|helm uninstall cm
+deny|helm delete cm
+deny|helm rollback cm 3
+deny|helm test cm
+deny|helm plugin install https://example.invalid/x
+deny|helm push chart.tgz oci://example.invalid/x
+deny|helm registry login example.invalid
+deny|helm get manifest cm
+deny|helm get all cm
+deny|helm get hooks cm
+deny|helm status cert-manager -n cert-manager
+deny|helm status cm -o json
+deny|helm get values cert-manager -n cert-manager -o yaml
+deny|helm -n cert-manager get values cert-manager
+deny|helm get values cm --all
+deny|helm get notes cert-manager
+deny|helm get
+deny|helmup-values-diff --redact --paths <(helm get values cm -o yaml)
+deny|helm list --kube-as-user admin
+deny|helm template x ./c && helm upgrade x ./c
+deny|bash -c "helm upgrade x ./c"
+
+# --- helm repo add: no --force-update (repoints an alias), no --password (lands in the transcript)
+deny|helm repo add jetstack https://charts.jetstack.io --force-update
+deny|helm repo add --force-update jetstack https://charts.jetstack.io
+deny|helm repo add jetstack https://charts.jetstack.io --force-update=true
+deny|helm repo add jetstack https://charts.jetstack.io --username bob --password s3cret
+deny|helm repo add jetstack https://charts.jetstack.io --password=s3cret
+deny|helm repo add --password "s3cret" jetstack https://charts.jetstack.io
+deny|helm get values cm -n cert-manager -o yaml --kube-context kind-dev
+deny|helm status cm -n cert-manager --kube-context kind-dev
+
+# --- escaped or dynamic command names: bash runs them as kubectl/helm, the guard cannot see one
+deny|k\ubectl delete pod x
+deny|k''ubectl delete pod x
+deny|"kube"ctl delete pod x
+deny|h\elm upgrade x ./c
+deny|k=kubectl; $k delete pod p
+deny|a=kub; b=ectl; $a$b delete pod p
+deny|${K} delete pod p
+deny|`echo kubectl` delete pod p
+deny|$(which kubectl) delete pod p
+deny|command $k delete pod p
+deny|xargs $k delete pod
+deny|bash -c "$x"
+deny|/bin/sh -c "$x"
+deny|find . -exec $k delete pod {} +
+deny|find . -name "$x"
+allow|echo $HOME
+allow|cat "$f"
+allow|ls $HOME/charts
+# --- helpers through the plugin root
+allow|"${CLAUDE_PLUGIN_ROOT}/bin/helmup-validate" --chart-dir x
+allow|$CLAUDE_PLUGIN_ROOT/bin/helmup-doctor
+deny|${CLAUDE_PLUGIN_ROOT}/../kubectl delete pod x
+deny|"${CLAUDE_PLUGIN_ROOT}/bin/helmup-$x"
+allow|${CLAUDE_PLUGIN_ROOT}/bin/helmup-doctor --quiet
+allow|/opt/plugins/cache/helmup/0.2.0/bin/helmup-validate --chart-dir "$d"
+allow|"/opt/plugins/cache/helmup/0.2.0/bin/helmup-doctor" --quiet
+allow|/opt/plugins/cache/helmup/0.2.0/bin/helmup-release-values cm -n x --kube-context k
+deny|/opt/plugins/cache/helmup/0.2.0/bin/helmup-doctor --quiet; kubectl delete ns x
+# known limit: a root with a space makes the runner a path fragment, so a $ argument is refused
+deny|"/opt/my plugins/helmup/0.2.0/bin/helmup-validate" --chart-dir "$d"
+# --- a prefix's own options must not hide a variable-built program
+deny|command -p $k delete pod p
+deny|env -- $k delete pod p
+deny|env -i $k delete pod p
+deny|exec -a x $k delete pod p
+deny|time -p $k delete pod p
+deny|nice -n 5 $k delete pod p
+deny|timeout -s KILL 5 $k delete pod p
+allow|command -v $k
+allow|env FOO=bar helmup-doctor
+# --- quoted runner names and predicates, busybox and toybox shells
+deny|busybox sh -c "$x"
+deny|toybox sh -c "$x"
+deny|"bash" -c "$x"
+deny|nice -n 10 bash -c "$x"
+deny|find . '-exec' $k delete pod {} +
+deny|find . -execdir $k delete pod {} +
+deny|find . "-okdir" $k delete pod {} +
+# --- path-qualified prefixes, more shells, substitutions inside a printer's arguments
+deny|/usr/bin/env $k delete pod p
+deny|"env" $k delete pod p
+deny|/usr/bin/nice -n 5 $k delete pod p
+deny|ash -c "$cmd"
+deny|python3 -c "$x"
+deny|git -c alias.k="!$k" k
+deny|echo "`$k delete pod p`"
+deny|echo "$($k delete pod p)"
+deny|cat "`k=kubectl; $k delete pod p`"
+allow|helmup-validate --chart-dir "$d"
+allow|which $k
+allow|grep -n "$x" values.yaml

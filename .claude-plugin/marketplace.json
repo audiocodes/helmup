@@ -1,0 +1,12 @@
+{
+  "name": "helmup",
+  "description": "helmup — one-command Helm chart upgrades for Claude Code",
+  "owner": { "name": "The helmup authors" },
+  "plugins": [
+    {
+      "name": "helmup",
+      "source": "./",
+      "description": "Upgrade a Helm wrapper chart with one command; read-only cluster checks when connected."
+    }
+  ]
+}

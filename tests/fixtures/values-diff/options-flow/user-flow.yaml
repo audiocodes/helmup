@@ -1,0 +1,3 @@
+app:
+  podDisruptionBudget: {enabled: true}
+  ingress: {pathType: Exact}

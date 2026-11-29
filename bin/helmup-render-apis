@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# helmup-render-apis — print only the apiVersions a chart renders, never the manifests.
+# Usage: helmup-render-apis <release> <chart-dir> [-f <values file>]... [-n <namespace>]
+#        [--kube-version <version>] [--api-versions <group/version>]...
+# Portability: macOS /bin/bash 3.2 + BSD userland.
+set -o pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+refuse() { echo "helmup-render-apis: $1 is not available here" >&2; exit 1; }
+# Pre-approved, so the chart dir must be the staged copy or an extracted chart: under
+# ./upgrade/helmup inside this project (symlinks resolved).
+in_scratch() {
+  local scratch dir
+  scratch=$(cd upgrade/helmup 2>/dev/null && pwd -P) || return 1
+  case "$scratch" in "$(pwd -P)"/*) ;; *) return 1 ;; esac
+  dir=$(cd "$1" 2>/dev/null && pwd -P) || return 1
+  case "$dir" in "$scratch"/*) return 0 ;; esac
+  return 1
+}
+redact_args=()
+add_values() { # $1 = a -f value; helm splits it on commas
+  local rest="$1" f
+  while :; do
+    f="${rest%%,*}"
+    # A URL, stdin or missing file cannot seed the redactor; refuse it without echoing it.
+    { [ -f "$f" ] && [ -r "$f" ]; } || refuse "a -f source that is not a readable local file"
+    redact_args+=(--values "$f")
+    case "$rest" in *,*) rest="${rest#*,}" ;; *) break ;; esac
+  done
+}
+expect=""; npos=0
+for a in "$@"; do
+  if [ -n "$expect" ]; then
+    case "$expect" in -f|--values) add_values "$a" ;; esac
+    expect=""; continue
+  fi
+  case "$a" in
+    -h|--help) sed -n '2,4s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    -f|--values|-n|--namespace|--kube-version|--api-versions) expect="$a" ;;
+    -f=*|--values=*) add_values "${a#*=}" ;;
+    -n=*|--namespace=*|--kube-version=*|--api-versions=*) ;;
+    # Pre-approved: a flag that writes files, runs a program or feeds unseeded values is refused.
+    -*) refuse "${a%%=*}" ;;
+    *) npos=$((npos + 1))
+       [ "$npos" -le 2 ] || refuse "a third positional argument ($a)"
+       if [ "$npos" -eq 2 ]; then
+         in_scratch "$a" || { echo "helmup-render-apis: the chart dir must be under ./upgrade/helmup/ (got: $a)" >&2; exit 1; }
+         redact_args+=(--chart "$a")
+       fi ;;
+  esac
+done
+[ "$npos" -eq 2 ] || { echo "helmup-render-apis: need <release> <chart-dir>" >&2; exit 1; }
+errs=$(mktemp); trap 'rm -f "$errs"' EXIT
+# Chart-controlled apiVersion: one not shaped like group/version, or missing (JSON), is a placeholder.
+helm template "$@" 2>"$errs" | awk '
+  function flush() {
+    if (api != "") {
+      if (api !~ /^([a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*\/)?v[0-9]+((alpha|beta)[0-9]+)?$/) api = "<unrecognised-apiVersion>"
+      print api
+    } else if (root >= 0) print "<unrecognised-apiVersion>"
+    api = ""
+  }
+  BEGIN { root = -1 }
+  /^---/ { flush(); root = -1; next }
+  /^[ \t]*(#|$)/ { next }
+  {
+    # The first content line of a document sets its root indent; only an apiVersion there counts.
+    match($0, /^ */); if (root < 0) root = RLENGTH
+    if (RLENGTH == root && $0 ~ /^ *["\047]?apiVersion["\047]?[ \t]*:/) { v = $0; sub(/^ *["\047]?apiVersion["\047]?[ \t]*:[ \t]*/, "", v); gsub(/["\047 \t]/, "", v); api = v }
+  }
+  END { flush() }
+' | LC_ALL=C sort -u | bash "${ROOT}/lib/helmup/redact-text.sh" ${redact_args[@]+"${redact_args[@]}"}
+st=("${PIPESTATUS[@]}"); rc=${st[0]}
+# A failed extract, sort or redact must not pass as an empty, clean answer.
+[ "$rc" -ne 0 ] || for s in "${st[@]:1}"; do [ "$s" -eq 0 ] || { rc=$s; break; }; done
+bash "${ROOT}/lib/helmup/redact-text.sh" ${redact_args[@]+"${redact_args[@]}"} < "$errs" >&2
+exit "$rc"

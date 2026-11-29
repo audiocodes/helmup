@@ -1,0 +1,9 @@
+# Old upstream defaults
+replicaCount: 1
+ingress:
+  enabled: false
+podDisruptionBudget:
+  minAvailable: 1
+extraContainers:
+  - name: sidecar
+extraArgs: []

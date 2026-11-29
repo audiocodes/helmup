@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# helmup-markers — helmup shim; runs lib/helmup/markers.sh with the caller's arguments and cwd.
+# The skill pre-approves this command and it rewrites files, so every file it writes must be a
+# regular .yaml/.yml file under ./upgrade/helmup/stage, and every file it reads (--old, --new,
+# --user) a regular .yaml/.yml file under ./upgrade/helmup; symlinks are refused, and so are a
+# ./upgrade/helmup or ./upgrade/helmup/stage that is (or sits under) a symlink, which could point at
+# a deployed chart, and a write target with a second hard link, which the rewrite would reach too.
+# record writes one file, and --pins-only is the one option it takes with no value.
+# Exit 2 = refused.
+# Portability: macOS /bin/bash 3.2 + BSD userland.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+refuse() { echo "helmup-markers: $1" >&2; exit 2; }
+real() { local d; d=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) || return 1; printf '%s/%s' "$d" "$(basename "$1")"; }
+case "${1:-}" in -h|--help|"") exec bash "${ROOT}/lib/helmup/markers.sh" --help ;; esac
+here=$(pwd -P)
+scratch=$(cd upgrade/helmup 2>/dev/null && pwd -P) || refuse "no ./upgrade/helmup here"
+[ "$scratch" = "$here/upgrade/helmup" ] || refuse "./upgrade/helmup is reached through a symlink"
+stage=$(cd upgrade/helmup/stage 2>/dev/null && pwd -P) || refuse "no ./upgrade/helmup/stage here"
+[ "$stage" = "$here/upgrade/helmup/stage" ] || refuse "./upgrade/helmup/stage is reached through a symlink"
+links() { ls -ld -- "$1" | awk '{ print $2 }'; }
+confine() { # file, root-dir, what
+  [ -L "$1" ] && refuse "a symlink is not a values file: $1"
+  [ -f "$1" ] || refuse "not a regular file: $1"
+  case "$1" in *.yaml|*.yml) ;; *) refuse "not a .yaml or .yml file: $1" ;; esac
+  local r; r=$(real "$1") || refuse "cannot resolve $1"
+  case "$r" in "$2"/*) ;; *) refuse "$3: $1" ;; esac
+}
+cmd="$1"; shift
+prev=""; first=true
+for a in "$@"; do
+  case "$prev" in
+    --old|--new|--user) confine "$a" "$scratch" "$prev must be under ./upgrade/helmup" ;;
+    --from|--to|--prefix) ;;
+    *) case "$a" in
+         --old|--new|--user|--from|--to|--prefix) ;;
+         --pins-only) [ "$cmd" = record ] || refuse "unknown option: $a" ;;
+         -*) refuse "unknown option: $a" ;;
+         *) if [ "$cmd" = record ] && [ "$first" = false ]; then refuse "record takes one file: $a"; fi
+            confine "$a" "$stage" "the file must be under ./upgrade/helmup/stage"; first=false
+            [ "$cmd" = list ] || [ "$(links "$a")" = 1 ] || refuse "a hard-linked file is not a staged copy: $a" ;;
+       esac ;;
+  esac
+  prev="$a"
+done
+case "$prev" in --old|--new|--user|--from|--to|--prefix) refuse "$prev needs a value" ;; esac
+exec bash "${ROOT}/lib/helmup/markers.sh" "$cmd" "$@"

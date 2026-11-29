@@ -1,0 +1,5 @@
+app:
+  replicaCount: 2
+  extraContainers:
+    - name: sidecar
+      image: busybox

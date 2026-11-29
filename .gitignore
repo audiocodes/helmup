@@ -1,0 +1,23 @@
+# Scratch space helmup writes in the project it runs in
+/upgrade/
+# Local-only leak patterns (never published)
+/.leak-patterns.local
+# Fetched dependency archives in the example
+/examples/*/charts/
+.DS_Store
+/dist/
+/evals/results/
+
+# helmsman agent package (.claude/ and its Copilot twin .github/)
+/.claude/profiles/
+/.github/profiles/
+/.claude/settings.local.json
+/charts/
+.env
+.env.local
+*.local.yaml
+# Never commit private keys or certs.
+*.key
+*.pem
+# graft's local graph cache, regenerable (run `graft build`).
+/graft/

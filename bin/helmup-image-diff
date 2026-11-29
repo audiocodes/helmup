@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# helmup-image-diff — helmup shim; runs .claude/skills/helm-chart-diff/scripts/image-diff.sh with the caller's arguments and cwd.
+# The skill pre-approves this command and a failed render prints helm's stderr, which can quote a
+# values secret (`fail .Values.token`): its whole output goes through the credential redactor,
+# seeded with every values file it renders with (both charts' values.yaml and the subcharts'
+# under charts/, --old-values, --new-values, --fallback-values). The exit code is kept.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+redact_args=(); prev=""
+for a in "$@"; do
+  case "$prev" in
+    --old-chart|--new-chart) redact_args+=(--chart "$a") ;;
+    --old-values|--new-values|--fallback-values) redact_args+=(--values "$a") ;;
+  esac
+  case "$a" in
+    --old-chart=*|--new-chart=*) redact_args+=(--chart "${a#*=}") ;;
+    --old-values=*|--new-values=*|--fallback-values=*) redact_args+=(--values "${a#*=}") ;;
+  esac
+  prev="$a"
+done
+set -o pipefail
+env HELMUP_STANDALONE=1 bash "${ROOT}/.claude/skills/helm-chart-diff/scripts/image-diff.sh" "$@" 2>&1 \
+  | bash "${ROOT}/lib/helmup/redact-text.sh" ${redact_args[@]+"${redact_args[@]}"}
+exit "${PIPESTATUS[0]}"

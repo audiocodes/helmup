@@ -1,0 +1,26 @@
+# Old upstream defaults for the DEFAULTS_CHANGED checks
+replicas: 1
+ingress:
+  enabled: false
+metrics:
+  enabled: true
+probes:
+  - name: liveness
+    path: /a
+banner: |
+  hello
+  world
+db:
+  password: oldpw1
+logLevel: info
+cache:
+  size: 1
+extraArgs:
+  - --a
+port: "80"
+mode: ~
+motd: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+np:
+  - from:
+      - cidr: 0.0.0.0/0
+tolerations: []

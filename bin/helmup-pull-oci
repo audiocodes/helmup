@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# helmup-pull-oci — pull and untar one chart version from an OCI registry into the scratch area.
+# Usage: helmup-pull-oci oci://<registry>/<path> <chart-name> <version>
+# The destination is not an argument: it is always ./upgrade/helmup/<name>-<version>, which must
+# resolve inside this project, and the chart lands in .../<name>/ (helm untars into a folder
+# named after the chart). Pre-approved, so nothing else is accepted: no other URL scheme, no
+# --untardir, no helm flags. An existing destination is never overwritten (exit 4).
+# Portability: macOS /bin/bash 3.2 + BSD userland.
+set -euo pipefail
+usage() { echo "usage: helmup-pull-oci oci://<registry>/<path> <chart-name> <version>" >&2; exit 1; }
+[ $# -eq 3 ] || usage
+ref="$1" name="$2" version="$3"
+case "$ref" in oci://?*) ;; *) echo "helmup-pull-oci: not an oci:// reference: $ref" >&2; exit 1 ;; esac
+case "$ref" in *[[:space:]]*) usage ;; esac
+for v in "$name" "$version"; do
+  case "$v" in ''|*[!A-Za-z0-9._+-]*|.*) echo "helmup-pull-oci: unsafe chart name or version: '$v'" >&2; exit 1 ;; esac
+done
+here=$(pwd -P)
+for p in upgrade upgrade/helmup; do
+  if [ -e "$p" ] || [ -L "$p" ]; then
+    r=$(cd "$p" 2>/dev/null && pwd -P) || { echo "helmup-pull-oci: ./$p is not a directory" >&2; exit 1; }
+    case "$r" in "$here"/*) ;; *) echo "helmup-pull-oci: ./$p resolves outside this project" >&2; exit 1 ;; esac
+  fi
+done
+dest="upgrade/helmup/${name}-${version}"
+if [ -e "$dest" ] || [ -L "$dest" ]; then
+  echo "helmup-pull-oci: ${dest} already exists; reuse it, or remove it to pull again" >&2
+  exit 4
+fi
+mkdir -p "$dest"
+helm pull "${ref%/}/${name}" --version "$version" --untar --untardir "$dest"
+echo "${dest}/${name}"

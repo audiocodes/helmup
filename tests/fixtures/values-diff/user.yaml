@@ -1,0 +1,17 @@
+app:
+  replicaCount: 3        # inline comment
+  legacyMode: true
+  image:
+    tag: v1.0.0
+  service:
+    port: 8080
+  podLabels:
+    team: payments
+  extraArgs:
+    - --verbose
+  typoKey: 1
+  probes:
+    - name: liveness
+      path: /healthz
+other:
+  ignored: true

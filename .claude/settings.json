@@ -1,0 +1,157 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(rtk ls *)",
+      "Bash(rtk find *)",
+      "Bash(rtk cat *)",
+      "Bash(rtk head *)",
+      "Bash(rtk tail *)",
+      "Bash(rtk wc *)",
+      "Bash(rtk grep *)",
+      "Bash(rtk sort *)",
+      "Bash(rtk stat *)",
+      "Bash(rtk diff *)",
+      "Bash(/usr/bin/diff *)",
+      "Bash(rtk git status)",
+      "Bash(rtk git log *)",
+      "Bash(rtk git diff *)",
+      "Bash(rtk git show *)",
+      "Bash(rtk git branch *)",
+      "Bash(rtk git tag *)",
+      "Bash(rtk git remote *)",
+      "Bash(helm search repo *)",
+      "Bash(rtk helm search repo *)",
+      "Bash(helm show *)",
+      "Bash(rtk helm show *)",
+      "Bash(helm repo list)",
+      "Bash(rtk helm repo list)",
+      "Bash(helm repo update *)",
+      "Bash(rtk helm repo update *)",
+      "Bash(helm template *)",
+      "Bash(rtk helm template *)",
+      "Bash(helm lint *)",
+      "Bash(rtk helm lint *)",
+      "Bash(helm repo add *)",
+      "Bash(rtk helm repo add *)",
+      "Bash(bash .claude/skills/helm-chart-extract/scripts/extract.sh *)",
+      "Bash(bash .claude/skills/helm-validate/scripts/validate.sh *)",
+      "Bash(bash .claude/skills/helm-chart-discover/scripts/discover.sh *)",
+      "Bash(bash .claude/skills/helm-chart-diff/scripts/image-diff.sh *)",
+      "Bash(bash .claude/skills/helm-chart-diff/scripts/crd-delivery.sh *)",
+      "Bash(bash .claude/skills/helm-chart-diff/scripts/changed-defaults.sh *)",
+      "Bash(bash .claude/skills/helm-chart-diff/scripts/silent-noop.sh *)",
+      "Bash(bash .claude/skills/kustomize-crd-inspect/scripts/kustomize-pins.sh *)",
+      "Bash(bash .claude/skills/helm-version-check/scripts/version-check.sh *)",
+      "Bash(bash .claude/skills/helm-profile-create/scripts/inspect-chart.sh *)",
+      "Bash(bash .claude/skills/shared/check-comments.sh *)",
+      "Bash(bash .claude/skills/shared/state-scan.sh *)",
+      "Bash(bash .claude/skills/shared/tfcheck.sh inventory *)",
+      "Bash(bash .claude/skills/shared/tfcheck.sh fork-name *)",
+      "Bash(bash .claude/skills/tf-helm-bump/scripts/fmt-guard.sh *)",
+      "Bash(bash .claude/skills/shared/smoke-check.sh)",
+      "Read(~/Library/Application Support/kina/**)",
+      "Read(~/.local/share/mise/installs/github-vinnie357-kina/**)",
+      "Read(~/.kube/helmsman-*)",
+      "mcp__skillspector__scan_content",
+      "Bash(graft:*)",
+      "Bash(npx graft:*)",
+      "Bash(graft-dev:*)",
+      "Bash(node dist/cli.js:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-deployed-dirs.sh\"",
+            "timeout": 120
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-cluster-commands.sh\"",
+            "timeout": 120
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-read-only-agents.sh\"",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR:-.}/.claude/helpers/graft-hooks.cjs\" post-edit",
+            "timeout": 10000
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|mcp__graft__|Read|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR:-.}/.claude/helpers/graft-hooks.cjs\" tool-savings",
+            "timeout": 8000
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR:-.}/.claude/helpers/graft-hooks.cjs\" prompt",
+            "timeout": 15000
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR:-.}/.claude/helpers/graft-hooks.cjs\" session-start",
+            "timeout": 8000
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR:-.}/.claude/helpers/graft-hooks.cjs\" stop",
+            "timeout": 8000
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "node \"${CLAUDE_PROJECT_DIR:-.}/.claude/helpers/graft-statusline.cjs\""
+  },
+  "subagentStatusLine": {
+    "type": "command",
+    "command": "node \"${CLAUDE_PROJECT_DIR:-.}/.claude/helpers/graft-statusline.cjs\""
+  },
+  "footerLinksRegexes": [
+    "graft/[\\w./-]+\\.md"
+  ]
+}

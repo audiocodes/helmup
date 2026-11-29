@@ -1,0 +1,13 @@
+# New upstream defaults
+ingress:
+  enabled: false
+  pathType: Prefix
+  className: nginx
+podDisruptionBudget:
+  minAvailable: 1
+  enabled: false
+  maxUnavailable: 1
+controller:
+  metrics:
+    enabled: false
+    port: 9090

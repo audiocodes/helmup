@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# helmup-staged-diff — a values file against its staged copy, as a unified diff, redacted.
+# Usage: helmup-staged-diff <original> <staged>   (exit 0 same, 1 different, 2 trouble, as diff)
+# Both files seed the credential redactor, so a changed secret is masked on both sides.
+# <staged> must be under ./upgrade/helmup/stage, <original> inside this project, both regular
+# .yaml/.yml files of the same name and not symlinks: the helper is pre-approved.
+# Portability: macOS /bin/bash 3.2 + BSD userland.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+usage="usage: helmup-staged-diff <original> <staged>"
+case "${1:-}" in -h|--help) echo "$usage"; exit 0 ;; esac
+[ $# -eq 2 ] || { echo "$usage" >&2; exit 2; }
+refuse() { echo "helmup-staged-diff: $1" >&2; exit 2; }
+real() { local d; d=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) || return 1; printf '%s/%s' "$d" "$(basename "$1")"; }
+for f in "$1" "$2"; do
+  [ -L "$f" ] && refuse "a symlink is not a values file: $f"
+  [ -f "$f" ] && [ -r "$f" ] || refuse "not a readable file: $f"
+  case "$f" in *.yaml|*.yml) ;; *) refuse "not a .yaml or .yml file: $f" ;; esac
+done
+[ "$(basename "$1")" = "$(basename "$2")" ] || refuse "the staged copy must have the original's file name"
+here=$(pwd -P)
+stage=$(cd upgrade/helmup/stage 2>/dev/null && pwd -P) || refuse "no ./upgrade/helmup/stage here"
+case "$stage" in "$here"/*) ;; *) refuse "./upgrade/helmup/stage resolves outside this project" ;; esac
+orig=$(real "$1") || refuse "cannot resolve $1"
+staged=$(real "$2") || refuse "cannot resolve $2"
+case "$orig" in "$here"/*) ;; *) refuse "the original must be inside this project: $1" ;; esac
+case "$staged" in "$stage"/*) ;; *) refuse "the staged copy must be under ./upgrade/helmup/stage: $2" ;; esac
+diff -u -- "$1" "$2" 2>&1 | bash "${ROOT}/lib/helmup/redact-text.sh" --values "$1" --values "$2"
+exit "${PIPESTATUS[0]}"

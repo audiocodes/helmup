@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# helmup-stage — copy a wrapper chart into upgrade/helmup/stage/<dir-name>, the scratch copy every
+# migration edit is made on. Prints the staged path. Never touches the source.
+# Usage: helmup-stage <chart-dir>          (run from the project; the scratch area is ./upgrade/helmup)
+# Exit:  0 staged, 1 bad argument or a copy that failed, 4 already staged (resume from it, or
+#        remove it to restage), 5 the chart or the existing stage contains a symlink or other
+#        non-regular file, or the stage holds a hard-linked file. An existing stage that is not
+#        a real copy of this chart, or that resolves to or into the source chart, exits 1, as
+#        does a symlink anywhere in ./upgrade/helmup/stage.
+# The scratch area may sit INSIDE the chart (chart dir "."): it and .git are left out of the copy,
+# where a plain `cp -R . upgrade/helmup/stage/x` fails on GNU cp ("into itself") and nests the
+# scratch tree into the copy on BSD cp.
+# Portability: macOS /bin/bash 3.2 + BSD userland.
+set -euo pipefail
+case "${1:-}" in
+  -h|--help) echo "usage: helmup-stage <chart-dir>   (exit 0 staged, 1 error or not a real stage, 4 already staged, 5 chart or stage holds a symlink, or stage a hard link)"; exit 0 ;;
+esac
+[ $# -eq 1 ] && [ -d "$1" ] || { echo "usage: helmup-stage <chart-dir>" >&2; exit 1; }
+[ -f "$1/Chart.yaml" ] || { echo "helmup-stage: $1 has no Chart.yaml" >&2; exit 1; }
+src=$(cd "$1" && pwd -P)
+# Nothing is created until every existing part of ./upgrade/helmup/stage resolves inside this
+# project: a committed upgrade -> /elsewhere symlink would move every staged write outside it.
+here=$(pwd -P)
+for p in upgrade upgrade/helmup upgrade/helmup/stage; do
+  if [ -e "$p" ] || [ -L "$p" ]; then
+    r=$(cd "$p" 2>/dev/null && pwd -P) || { echo "helmup-stage: ./$p is not a directory" >&2; exit 1; }
+    case "$r" in
+      "$here"/*) ;;
+      *) echo "helmup-stage: ./$p resolves outside this project (${r}); remove that symlink first" >&2; exit 1 ;;
+    esac
+    # In-project symlinks are refused too: one into the source chart would stage inside it.
+    if [ -L "$p" ]; then
+      echo "helmup-stage: ./$p is a symlink (to ${r}); staged writes would follow it, so make it a real directory" >&2
+      exit 1
+    fi
+  fi
+done
+mkdir -p upgrade/helmup/stage
+scratch=$(cd upgrade/helmup && pwd -P)
+dest="${scratch}/stage/$(basename "$src")"
+if [ -e "$dest" ] || [ -L "$dest" ]; then
+  # A resumed stage is edited before the user confirms: only a real in-project copy resumes.
+  if [ -L "$dest" ] || [ ! -d "$dest" ]; then
+    echo "helmup-stage: ${dest} is a symlink or not a directory, so not a stage; remove it to restage" >&2
+    exit 1
+  fi
+  r=$(cd "$dest" && pwd -P)
+  case "$r" in
+    "$here"/*) ;;
+    *) echo "helmup-stage: ${dest} resolves outside this project (${r}); remove it to restage" >&2; exit 1 ;;
+  esac
+  case "$r" in
+    "$src") echo "helmup-stage: ${dest} resolves to the source chart itself; remove that symlink to restage" >&2; exit 1 ;;
+    "$scratch"/*) ;;
+    "$src"/*) echo "helmup-stage: ${dest} resolves into the source chart (${r}); remove that symlink to restage" >&2; exit 1 ;;
+  esac
+  special=$(cd "$dest" && find . ! -type f ! -type d -print | sed -n 1p)
+  if [ -n "$special" ]; then
+    echo "helmup-stage: the stage holds ${special#./}, a symlink or other non-regular file; remove ${dest} to restage" >&2
+    exit 5
+  fi
+  # An edit through a hard link also changes every other name of that file, the source's included.
+  linked=$(cd "$dest" && find . -type f -links +1 -print | sed -n 1p)
+  if [ -n "$linked" ]; then
+    echo "helmup-stage: the stage holds ${linked#./}, a hard-linked file; remove ${dest} to restage" >&2
+    exit 5
+  fi
+  if [ ! -f "$dest/Chart.yaml" ] || [ "$(sed -n '/^name:/{p;q;}' "$dest/Chart.yaml")" != "$(sed -n '/^name:/{p;q;}' "$src/Chart.yaml")" ]; then
+    echo "helmup-stage: ${dest} is not a stage of this chart (no Chart.yaml, or another name); remove it to restage" >&2
+    exit 1
+  fi
+  echo "helmup-stage: already staged: ${dest} (resume from it, or remove it to restage)" >&2
+  exit 4
+fi
+skip="./.git"
+case "$scratch" in "$src"/*) skip="./${scratch#"$src"/}" ;; esac
+# Every staged file is edited before the user confirms, and an edit through a symlink lands on its
+# target, outside the stage. So the chart must hold only regular files and directories.
+special=$(cd "$src" && find . \( -path ./.git -o -path "$skip" \) -prune -o ! -type f ! -type d -print | sed -n 1p)
+if [ -n "$special" ]; then
+  echo "helmup-stage: ${special#./} is a symlink or other non-regular file; staging only copies regular files, so replace it with the file itself or stage by hand" >&2
+  exit 5
+fi
+# A partial copy must never look like a stage, whatever stops it (an error, Ctrl-C, SIGTERM, a
+# kill): it is written to a hidden .partial directory and renamed to <dir-name> only once the
+# copy succeeded. On any other exit the partial directory is removed (pipefail covers tar -c).
+partial=$(mktemp -d "${scratch}/stage/.$(basename "$src").partial.XXXXXX")
+trap 'rm -rf "$partial"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'echo "helmup-stage: copy failed, nothing staged" >&2' ERR
+(cd "$src" && tar -cf - --exclude "./.git" --exclude "$skip" .) | (cd "$partial" && tar -xf -)
+# tar keeps hard links between chart files; an edit through one name would change the others.
+(cd "$partial" && find . -type f -links +1 -print) | while IFS= read -r f; do
+  t=$(mktemp "${partial}/.unlink.XXXXXX")
+  cp -p "${partial}/${f}" "$t"
+  mv "$t" "${partial}/${f}"
+done
+mv "$partial" "$dest"
+trap - ERR
+echo "$dest"

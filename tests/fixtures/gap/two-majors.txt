@@ -1,0 +1,18 @@
+=== Full published history — 9 versions, COMPLETE (none omitted) ===
+
+  app-7.3.0                     chart=7.3.0       app=7.3.0       
+  app-7.0.0                     chart=7.0.0       app=7.0.0       
+  app-6.12.0-rc1                chart=6.12.0-rc1  app=6.12.0-rc1  
+  app-6.11.1                    chart=6.11.1      app=6.11.1      
+  app-6.0.0                     chart=6.0.0       app=6.0.0       
+  app-5.51.6                    chart=5.51.6      app=5.51.6      
+  app-5.4.2                     chart=5.4.2       app=5.4.2       
+  app-5.4.1                     chart=5.4.1       app=5.4.1       
+  app-4.9.0                     chart=4.9.0       app=4.9.0       
+
+LISTED_COUNT=9
+SPAN_FROM=-
+SPAN_TO=7.3.0
+TRUNCATED=false
+PRERELEASES_INCLUDED=true
+APPVERSION_FIDELITY=full

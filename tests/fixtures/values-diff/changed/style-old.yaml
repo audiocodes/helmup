@@ -1,0 +1,7 @@
+fold: |
+  a
+  b
+chomp: |
+  a
+same: >-
+  a

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# helmup-lock-refresh — `helm dependency update` on the STAGED chart copy, and nowhere else.
+# Usage: helmup-lock-refresh --expect <dependency-name> upgrade/helmup/stage/<dir-name>
+# Refreshes the staged Chart.lock (and charts/) after the dependency version bump, so Step 9 never
+# copies a stale lock beside the bumped Chart.yaml. Pre-approved, so the directory must resolve
+# under ./upgrade/helmup/stage inside this project; output goes through the credential redactor.
+# `helm dependency update` re-resolves EVERY dependency, and a sibling with a version range can
+# move too. The lock is compared before and after: every change is listed, and a change to any
+# dependency other than --expect exits 3, so it is a decision for the user, not a side effect.
+# Exit: 0 refreshed, 1 bad argument or helm failed, 3 another dependency changed.
+# Portability: macOS /bin/bash 3.2 + BSD userland.
+set -o pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+usage() { echo "usage: helmup-lock-refresh --expect <dependency-name> upgrade/helmup/stage/<dir-name>" >&2; exit 1; }
+expect=""
+[ "${1:-}" = "--expect" ] && { expect="${2:-}"; shift 2 || usage; }
+[ -n "$expect" ] && [ $# -eq 1 ] || usage
+here=$(pwd -P)
+dir=$(cd "$1" 2>/dev/null && pwd -P) || { echo "helmup-lock-refresh: not a directory: $1" >&2; exit 1; }
+case "$dir" in
+  "$here"/upgrade/helmup/stage/?*) ;;
+  *) echo "helmup-lock-refresh: $1 is not a staged chart under ./upgrade/helmup/stage/" >&2; exit 1 ;;
+esac
+[ -f "$dir/Chart.yaml" ] || { echo "helmup-lock-refresh: $1 has no Chart.yaml" >&2; exit 1; }
+lock_versions() { # Chart.lock -> "name<TAB>version" per dependency
+  [ -f "$1" ] || return 0
+  awk '/^dependencies:/ { on = 1; next } /^[^ -]/ { on = 0 }
+       on && /^- name:|^  - name:/ { n = $0; sub(/.*name:[ ]*/, "", n); gsub(/["\047]/, "", n) }
+       on && /^ +version:/ { v = $0; sub(/.*version:[ ]*/, "", v); gsub(/["\047]/, "", v); print n "\t" v }' "$1" | sort
+}
+before=$(lock_versions "$dir/Chart.lock")
+helm dependency update "$dir" 2>&1 | bash "${ROOT}/lib/helmup/redact-text.sh" --values "$dir/values.yaml"
+rc=${PIPESTATUS[0]}
+[ "$rc" -eq 0 ] || exit 1
+after=$(lock_versions "$dir/Chart.lock")
+changes=$(join -t "$(printf '\t')" -a 1 -a 2 -e '(none)' -o 0,1.2,2.2 \
+            <(printf '%s\n' "$before" | sed '/^$/d') <(printf '%s\n' "$after" | sed '/^$/d') \
+          | awk -F'\t' '$2 != $3')
+if [ -z "$changes" ]; then echo "LOCK: no dependency version changed"; exit 0; fi
+echo "LOCK CHANGES:"
+printf '%s\n' "$changes" | awk -F'\t' '{ print "  " $1 ": " $2 " -> " $3 }'
+others=$(printf '%s\n' "$changes" | awk -F'\t' -v e="$expect" '$1 != e')
+if [ -n "$others" ]; then
+  echo "LOCK: dependencies other than ${expect} changed; the staged lock must not be applied as is" >&2
+  exit 3
+fi
+exit 0

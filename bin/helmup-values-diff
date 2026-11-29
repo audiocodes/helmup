@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# helmup-values-diff — helmup shim; runs lib/helmup/values-diff.sh with the caller's arguments and cwd.
+# The skill pre-approves this command, and --paths prints a file's values. Here --paths always
+# redacts, and reads only piped input: /dev/stdin or /dev/fd/N, and only when it really IS a pipe
+# (| or a process substitution), not a descriptor or stdin redirected from a file.
+# Run the script itself for raw output or a named file.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+prev=""; paths=false
+for a in "$@"; do
+  if [ "$a" = "--lines" ]; then
+    echo "helmup-values-diff: --lines reads any named file and is not run through this shim. Run ${ROOT}/lib/helmup/values-diff.sh for it." >&2
+    exit 1
+  fi
+  [ "$a" = "--paths" ] && paths=true
+  if [ "$prev" = "--paths" ]; then
+    case "$a" in
+      /dev/stdin|/dev/fd/[0-9]*)
+        if [ ! -p "$a" ]; then
+          echo "helmup-values-diff: --paths ${a} is not a pipe here (a file was redirected into it); pipe the values in instead." >&2
+          exit 1
+        fi ;;
+      *) echo "helmup-values-diff: --paths reads only piped input here (/dev/stdin or <(...)), not ${a}. Run ${ROOT}/lib/helmup/values-diff.sh for a named file." >&2
+         exit 1 ;;
+    esac
+  fi
+  prev="$a"
+done
+if [ "$paths" = true ]; then
+  exec bash "${ROOT}/lib/helmup/values-diff.sh" "$@" --redact
+fi
+exec bash "${ROOT}/lib/helmup/values-diff.sh" "$@"

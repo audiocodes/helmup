@@ -1,0 +1,8 @@
+# Old upstream defaults
+ingress:
+  enabled: false
+podDisruptionBudget:
+  minAvailable: 1
+controller:
+  metrics:
+    enabled: false

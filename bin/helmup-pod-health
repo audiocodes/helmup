@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# helmup-pod-health — the pods of one Helm release: name, ready, status, restarts, node. Nothing else.
+# Usage: helmup-pod-health <release> <namespace> [<kube-context>]
+# Runs `kubectl get pods -n <namespace> -l app.kubernetes.io/instance=<release>` with fixed
+# custom columns, so no pod spec (env values, args, mounted config) reaches the output, and no other
+# namespace or selector can be asked for. Pre-approved in place of `kubectl get pods`.
+# Portability: macOS /bin/bash 3.2 + BSD userland.
+set -euo pipefail
+[ $# -eq 2 ] || [ $# -eq 3 ] || { echo "usage: helmup-pod-health <release> <namespace> [<kube-context>]" >&2; exit 1; }
+for v in "$@"; do
+  case "$v" in ''|-*|*[!A-Za-z0-9._@:/-]*) echo "helmup-pod-health: unsafe argument: '$v'" >&2; exit 1 ;; esac
+done
+ctx=(); [ $# -eq 3 ] && ctx=(--context "$3")
+exec kubectl ${ctx[@]+"${ctx[@]}"} get pods -n "$2" -l "app.kubernetes.io/instance=$1" \
+  -o custom-columns='NAME:.metadata.name,READY:.status.containerStatuses[*].ready,STATUS:.status.phase,RESTARTS:.status.containerStatuses[*].restartCount,NODE:.spec.nodeName'

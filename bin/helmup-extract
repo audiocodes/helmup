@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# helmup-extract — helmup shim; runs .claude/skills/helm-chart-extract/scripts/extract.sh with the caller's arguments and cwd.
+# The skill pre-approves this command, so it takes only what Helm-repository extraction needs:
+# --chart-name, --chart-version, --helm-repo, --output-dir (and --help). Everything else is refused, notably
+# --force (deletes the destination) and git mode (--repo-path/--tag/--clone-repo check out a tag
+# in a repository on disk). Run the script itself for those.
+# --output-dir (where the chart is written) must resolve, symlinks included, to ./upgrade/helmup
+# or below it, inside this project.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+in_scratch() {
+  local scratch dir
+  scratch=$(cd upgrade/helmup 2>/dev/null && pwd -P) || return 1
+  case "$scratch" in "$(pwd -P)"/*) ;; *) return 1 ;; esac
+  dir=$(cd "$1" 2>/dev/null && pwd -P) || return 1
+  case "$dir" in "$scratch"|"$scratch"/*) return 0 ;; esac
+  return 1
+}
+refuse_out() { echo "helmup-extract: --output-dir must be under ./upgrade/helmup/ (got: $1)" >&2; exit 1; }
+expect_value=false; prev=""
+for a in "$@"; do
+  if [ "$expect_value" = true ]; then
+    expect_value=false
+    [ "$prev" = "--output-dir" ] && { in_scratch "$a" || refuse_out "$a"; }
+    continue
+  fi
+  prev="$a"
+  case "$a" in
+    --chart-name|--chart-version|--helm-repo|--output-dir) expect_value=true ;;
+    --output-dir=*) in_scratch "${a#--output-dir=}" || refuse_out "${a#--output-dir=}" ;;
+    --chart-name=*|--chart-version=*|--helm-repo=*|-h|--help) ;;
+    *)
+      echo "helmup-extract: ${a%%=*} is not available here; this command extracts from a Helm repository only (--chart-name, --chart-version, --helm-repo, --output-dir). Run ${ROOT}/.claude/skills/helm-chart-extract/scripts/extract.sh for anything else." >&2
+      exit 1 ;;
+  esac
+done
+exec env HELMUP_STANDALONE=1 bash "${ROOT}/.claude/skills/helm-chart-extract/scripts/extract.sh" "$@"

@@ -1,0 +1,146 @@
+# Helm Upgrade Profile — Configuration Schema
+# Documents the YAML structure expected by all helm-* skills.
+#
+# Each managed Helm chart has one profile file under .claude/profiles/.
+# Skills never read these files directly — the agent reads the profile and
+# passes values to scripts as CLI flags.
+#
+# Example: .claude/profiles/<chart-name>.yaml
+
+schema:
+  chart:
+    name:        { type: string, required: true,  description: "Helm chart name (e.g., <chart-name>)" }
+    displayName: { type: string, required: false, description: "Human-readable name for reports" }
+    deprecated:  { type: boolean, required: false, description: "Chart is marked deprecated upstream. Set automatically by profile-create when the inspection detects deprecated: true. Downstream skills should surface a warning when this is set." }
+    layout:      { type: string, required: false, enum: [fat, thin-wrapper], description: "How the deployed chart dir relates to the upstream chart, and therefore what a version bump means. fat (vendored): the chart dir IS the upstream chart — Chart.yaml name matches the upstream chart and templates/ holds the upstream's own templates, so Chart.yaml version is the upstream chart version and CANNOT be bumped without refreshing templates/ and charts/ from that version. thin-wrapper: the upstream chart is a dependency — the upstream version lives in dependencies[].version and there is no vendored body to refresh, so a dependency bump plus values migration is the complete upgrade. Detected by profile-create / the platform's GenerateProfile; absent means undetermined, and a values-migration must then treat the chart as fat (the safe direction: refuse the bump rather than emit an unbacked one)." }
+
+  upstream:
+    repoType:      { type: string, required: true,  enum: [git, oci, helm-repo], description: "How the upstream chart is sourced" }
+    repoUrl:       { type: string, required: true,  description: "Git clone URL, OCI registry URL, or Helm repo URL" }
+    helmRepoName:     { type: string, required: false, description: "Helm repo ALIAS for 'helm repo add' (e.g., <chart-name>) — not the chart's own name in that repo, which discover.sh/extract.sh always take from Chart.yaml's own name. Usable with any repoType to enable helm-first shortcuts for discovery and extraction. (The platform's chart_upstreams.upstream_chart_name is a related but distinct concept — the chart's actual name in the upstream registry, used when a thin wrapper's own chart name differs from its dependency's; that field has no CLI/profile equivalent yet.)" }
+    helmRepoUrl:      { type: string, required: false, description: "Helm repository URL for 'helm repo add' (e.g., https://<org>.github.io/<helm-repo>). Required when helmRepoName is set." }
+    releaseNotesUrl:  { type: string, required: false, description: "Direct URL to the upstream release notes or changelog page (e.g., https://github.com/<org>/<repo>/releases). Used by helm-feature-analyze to enrich feature descriptions. Falls back to GitHub releases page and git log when absent." }
+    localClone:       { type: string, required: false, description: "Local clone path (git repoType only)" }
+    chartSubpath:  { type: string, required: false, description: "Path to chart directory inside git repo (git repoType only). Omit when the chart is at the repo root or under charts/<name> — consumers try those two, in that order, requiring Chart.yaml name to match" }
+    chartYamlPath: { type: string, required: false, description: "Path to Chart.yaml inside git repo (git repoType only)" }
+    tagPrefix:     { type: string, required: false, description: "Git tag prefix for chart versions (git repoType only)" }
+    previousChart: { type: string, required: false, description: "Name of the predecessor chart this profile was migrated from (audit trail)" }
+    comparisonChart:
+      _description: "Optional alternative chart for diffing/comparing during upgrades. Only populated when the user explicitly provides an alternative (e.g., when the current chart is deprecated and the user wants to compare against a successor). Absent when not needed."
+      repoType:    { type: string, required: false, enum: [git, oci, helm-repo], description: "How the comparison chart is sourced" }
+      repoUrl:     { type: string, required: false, description: "Git clone URL, OCI registry URL, or Helm repo URL of the comparison chart" }
+      helmRepoUrl: { type: string, required: false, description: "Helm repository URL for the comparison chart" }
+      chartName:   { type: string, required: false, description: "Chart name in the comparison repo" }
+      description: { type: string, required: false, description: "Why this comparison chart was added (e.g., 'successor candidate', 'migration target')" }
+
+  extraction:
+    dir:         { type: string, required: true,  description: "Parent directory for extracted charts" }
+    namePattern: { type: string, required: true,  description: "Template for extracted dir name. Supports {chartVersion}" }
+
+  valuesFile:
+    pattern:         { type: string, required: true,  description: "Template for values file name. Supports {env}, {appVersion}" }
+    searchLocations: { type: "list[string]", required: true,  description: "READ list only — directories to search for an existing values file, i.e. the migration base (first match wins). Supports {env}. An entry that equals or lies inside an environments.<env>.chartDir is LEGAL and common with git-sync repos where values-<env>.yaml is committed beside the chart; do not remove it, it is how the base is found. The generated draft's WRITE directory is chosen separately by the draft-redirect rule (helm-values-migrate SKILL.md Step 5): the first search location, or extraction.dir when that location lies inside a guarded chartDir." }
+    deployedName:    { type: string, required: false, description: "Filename the generated values file is copied to inside the deployed chart dir (e.g., values.yaml for thin-wrapper repos). Default: the generated name from 'pattern'. Supports {env}, {appVersion}" }
+
+  backup:
+    strategy:   { type: string, required: false, enum: [backup-replace, sibling-dir, git-sync], description: "How helm-update-config applies the upgrade. Default: backup-replace (mv chartDir to backup, copy extracted chart in). sibling-dir: create a NEW version-suffixed directory next to chartDir (see dirPattern) — the old dir is left untouched as the de facto backup, and environments.<env>.chartDir is repointed to the new dir after the update (listed in the approved plan). git-sync: rsync in-place — auto-selected whenever chartDir contains .git/, and honoured when set explicitly with no .git/ present. Platform-generated profiles ALWAYS set this to git-sync: the workspace chart dir is a plain checkout with no .git/, but the operator's real deployment repo is git and the platform pushes the result there, so git-sync is the only shape whose output the write-back mirror can commit." }
+    pattern:    { type: string, required: false, description: "backup-replace only. Template for the backup directory name. Supports {env}, {chartVersion}. A RELATIVE pattern resolves against the PARENT directory of environments.<env>.chartDir — never against the current working directory." }
+    dirPattern: { type: string, required: false, description: "sibling-dir only. Template for the NEW deployed dir name, created in the PARENT directory of the current chartDir. Supports {chart}, {env}, {chartVersion}. Example: argo-cd-{env}-{chartVersion}" }
+
+  environments:
+    _description: "Map of environment name -> environment config. At least one environment required."
+    _each:
+      chartDir:    { type: string, required: true,  description: "Path to the deployed chart directory for this environment. Repointed to the new sibling dir after a sibling-dir update (user-approved plan item)." }
+      releaseName: { type: string, required: true,  description: "Helm release name used in helm template" }
+      domain:      { type: string, required: false, description: "Expected domain for validation (Ingress, etc.)" }
+      overrides:   { type: map,    required: false, description: "Environment-specific REAL values, referenced in migration rules via {env.overrides.<key>}. Dot-notation keys (e.g., configs.cm.url). Values must be actual data — never the placeholder string 'preserve'; to keep a path verbatim across upgrades, use a migration rule with action: preserve instead." }
+
+  deploymentOrder:
+    _description: "List of environment names in the order they should be upgraded."
+    _type: "list[string]"
+    _required: true
+
+  upgradeState:
+    _description: >-
+      Pipeline state tracking — maintained by agents AUTOMATICALLY. Never ask the user whether
+      to add this block (or any new schema-additive field): backfill missing fields with
+      disk-derived values during any agent run and note the backfill in the report. Content
+      MISMATCHES between recorded state and disk (e.g. disk shows an upgrade the profile does
+      not record, or the inverse) are different — confirm those with the user before recording.
+    targetVersion: { type: string, required: false, description: "Chart version the current pipeline run targets. Stamped by the conductor when the target is chosen (scout/prepare stage)." }
+    environments:
+      _each:
+        version:         { type: string, required: false, description: "Currently deployed chart version for this env (from its Chart.yaml)" }
+        status:          { type: string, required: false, enum: [pending, prepared, upgraded], description: "pending = not upgraded yet; prepared = migrated values ready; upgraded = update-config completed AND the end-of-run recheck passed" }
+        upgradedAt:      { type: string, required: false, description: "YYYY-MM-DD — set ONLY after the end-of-run recheck confirms the new dir on disk (never mid-run or on partial completion)" }
+        adoptedFeatures: { type: "list[string]", required: false, description: "Feature keys applied by feature-review — the base higher envs reuse in later sessions" }
+        liveValidated:   { type: string, required: false, description: "'YYYY-MM-DD (user-attested)' — the user confirmed this env healthy live; required before the NEXT env in deploymentOrder may proceed (or an explicit user override)" }
+
+  migration:
+    rules:
+      _description: "Ordered list of migration rules applied when generating new values files."
+      _each:
+        id:          { type: string, required: true,  description: "Unique rule identifier" }
+        description: { type: string, required: true,  description: "What the rule does" }
+        action:      { type: string, required: true,  enum: [set, set-if-missing, remove, preserve, add-upstream-stubs] }
+        path:        { type: string, required: false, description: "Dot-notation YAML path (for set, set-if-missing, remove)" }
+        paths:       { type: "list[string]", required: false, description: "Multiple paths (for preserve)" }
+        value:       { type: any,    required: false, description: "Value to set. Supports {appVersion}, {env.domain}, {env.overrides.*}" }
+
+# Upgrade summary — <chartDir>/.helmsman/upgrade.yaml
+#
+# NOT part of the profile. One file per deployed chart directory, written INSIDE that directory
+# by helm-update-config (helm-chart-update SKILL.md Step 7.4) after the end-of-run recheck
+# passes, and never by hand. It is the record that travels with the chart into the operator's
+# own repository, which the profile's upgradeState — living in the conductor's workspace — does
+# not. Rewritten in full each upgrade (git holds the history) and skipped entirely in the
+# headless platform posture. `.helmsman` is a fixed exclude in every sync path, so a later
+# in-place sync or platform write-back never deletes it.
+
+upgradeSummary:
+  _path:      "<environments.<env>.chartDir>/.helmsman/upgrade.yaml"
+  _writtenBy: "helm-update-config, Phase B, after the Step 7 recheck — never by a user or the conductor"
+  _readBy:    "shared/state-scan.sh (reported beside the profile's upgradeState), and the next upgrade run"
+  schemaVersion:        { type: integer, required: true,  description: "Format version of this file. 1 today; bump only on an incompatible field change" }
+  chart:                { type: string,  required: true,  description: "chart.name from the profile" }
+  environment:          { type: string,  required: true,  description: "Environment key this chart dir serves" }
+  strategy:             { type: string,  required: true,  enum: [backup-replace, sibling-dir, git-sync], description: "Strategy helm-update-config resolved for this run" }
+  upgradedAt:           { type: string,  required: true,  description: "YYYY-MM-DD — set ONLY after the end-of-run recheck, same rule as upgradeState.upgradedAt" }
+  from:                 { type: map,     required: true,  description: "chartVersion / appVersion the directory held before this run" }
+  to:                   { type: map,     required: true,  description: "chartVersion / appVersion the directory holds now" }
+  valuesFile:           { type: string,  required: true,  description: "Deployed values file name written into the chart dir, or \"\" when none was" }
+  validation:           { type: string,  required: true,  description: "validate.sh verdict token, verbatim — never a paraphrase and never 'effective PASS'" }
+  adoptedFeatures:      { type: "list[string]", required: true, description: "Feature keys applied by feature-review; [] when none, never omitted" }
+  patchesCarried:       { type: "list[map]", required: true, description: "git-sync only: {file, action, note} per local patch carried forward. [] for the other strategies. This is the list the NEXT git-sync run starts its patch-list computation from, instead of interrogating the user" }
+  patchesDropped:       { type: "list[map]", required: true, description: "git-sync only: {file, reason} per local patch not carried. [] for the other strategies" }
+  filesPreservedCount:  { type: integer, required: true,  description: "COUNT only — the enumerated list stays in the report. The summary exists so the next run can start, not so it can re-read the last one" }
+  filesDeletedCount:    { type: integer, required: true,  description: "COUNT only, same reason" }
+  filesAddedCount:      { type: integer, required: true,  description: "COUNT only, same reason" }
+
+# IaC profile — .claude/profiles/<name>.yaml with `kind: terraform-iac`
+#
+# NOT a chart profile. One per Terraform/OpenTofu repository whose tfvars declare Helm releases as
+# an app list (helm_release for_each). Owned by helm-tf; written by helm-profile. It names no
+# chart and no version, because the tfvars inventory (tf-helm-inventory) is the source of truth
+# and a copy here would go stale. It has no environments.<env>.chartDir on purpose: the IaC
+# checkout is READ-ONLY for every agent, and helm-tf's output is a patch under upgrade/tf/<name>/.
+
+iacProfile:
+  kind:              { type: string, required: true,  enum: [terraform-iac], description: "Marks the file as an IaC profile; state-scan.sh and the conductor route it to helm-tf" }
+  name:              { type: string, required: true,  description: "Profile name, equal to the file's basename" }
+  iac:
+    repo:            { type: string, required: true,  description: "Absolute path to a local checkout of the IaC repo. Read-only for every agent" }
+    remote:          { type: string, required: false, description: "The repo's review remote (e.g. a Gerrit URL), for the report's apply instructions" }
+    tfvarsGlob:      { type: "list[string]", required: false, description: "Globs relative to repo matching env tfvars files. Default [tfvars/*/*.tfvars]. The env name is the file basename, the tier its parent dir" }
+    appListVar:      { type: string, required: false, description: "The tfvars attribute holding the app list. Default apps" }
+    valuesDir:       { type: string, required: false, description: "Fallback directory, relative to repo, for an env whose module .tf files name none. Normally derived from the module's file(\"${path.module}/values-files/...\") call; a derived directory wins" }
+    identityAttrs:   { type: "list[string]", required: false, description: "Top-level tfvars string attributes to report per env, and nothing else is read. Default [deployment_id, aks_cluster_name]" }
+  deploymentOrder:   { type: "list[string]", required: false, description: "Env names in upgrade order. helm-tf asks before moving to the next env, same rule as a chart profile" }
+
+# Template variables available in patterns and values:
+#   {chart}         — Chart name from chart.name (e.g., argo-cd)
+#   {chartVersion}  — Helm chart version (e.g., 9.3.5)
+#   {appVersion}    — Application version (e.g., v3.2.6)
+#   {env}           — Environment name (e.g., test, prod)
+#   {env.domain}    — Domain from the environment config
+#   {env.overrides.*} — Any value from the environment's overrides map

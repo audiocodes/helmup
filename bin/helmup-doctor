@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# helmup-doctor — check the local tools /helmup:upgrade needs. Never contacts a cluster.
+# Usage: helmup-doctor [--quiet]     (--quiet prints only problems and the final line)
+# Exit:  0 ready, 1 a required tool is missing or too old.
+# Portability: macOS /bin/bash 3.2 + BSD userland.
+
+set -u
+QUIET=false
+[ "${1:-}" = "--quiet" ] && QUIET=true
+
+missing=0
+say() { [ "$QUIET" = true ] || echo "$@"; }
+bad() { echo "$@"; missing=1; }
+
+# helm >= 3.8 (OCI support); helm 4 is fine.
+if command -v helm >/dev/null 2>&1; then
+  hv=$(helm version --short 2>/dev/null | sed -n 's/^v\{0,1\}\([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/p')
+  major=${hv%% *}; minor=${hv##* }
+  if [ -z "$hv" ]; then
+    bad "✗ helm      found, but its version could not be read (need 3.8+)"
+  elif [ "$major" -gt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -ge 8 ]; }; then
+    say "✓ helm      $(helm version --short 2>/dev/null)"
+  else
+    bad "✗ helm      $(helm version --short 2>/dev/null) is too old — need 3.8+ (https://helm.sh/docs/intro/install/)"
+  fi
+else
+  bad "✗ helm      not found — install it: https://helm.sh/docs/intro/install/"
+fi
+
+if command -v git >/dev/null 2>&1; then
+  say "✓ git       $(git --version 2>/dev/null | sed 's/^git version //')"
+else
+  bad "✗ git       not found — needed for git-hosted charts and for backups-by-git"
+fi
+
+if command -v jq >/dev/null 2>&1; then
+  say "✓ jq        $(jq --version 2>/dev/null)"
+elif command -v python3 >/dev/null 2>&1 && python3 -c 'import json' >/dev/null 2>&1; then
+  say "✓ python3   (used for JSON; jq not found)"
+else
+  bad "✗ jq        neither jq nor python3 found — the safety hook needs one of them (brew install jq / apt install jq)"
+fi
+
+# Optional: cluster access is read-only and only used when present.
+if command -v kubectl >/dev/null 2>&1; then
+  ctx=$(kubectl config current-context 2>/dev/null || true)
+  if [ -n "$ctx" ]; then
+    say "• kubectl   current context: ${ctx} (used read-only when reachable; --offline skips it)"
+  else
+    say "• kubectl   installed, no current context — upgrades run offline"
+  fi
+else
+  say "• kubectl   not installed — upgrades run offline (that's fine)"
+fi
+
+plugin_id() { # $1 = plugin root; prints "<name> <version>"
+  sed -nE 's/^[[:space:]]*"(name|version)":[[:space:]]*"([^"]*)".*/\2/p' "$1/.claude-plugin/plugin.json" 2>/dev/null \
+    | sed -n '1,2p' | tr '\n' ' ' | sed 's/ $//'
+}
+self=$(cd "$(dirname "$0")" && pwd -P)
+NL='
+'
+others=""; old_ifs=$IFS; IFS=:
+for d in $PATH; do
+  [ -n "$d" ] && [ -x "$d/helmup-doctor" ] || continue
+  r=$(cd "$d" 2>/dev/null && pwd -P) || continue
+  [ "$r" = "$self" ] && continue
+  case "${NL}${others}${NL}" in *"${NL}${r}${NL}"*) continue ;; esac
+  others="${others:+${others}${NL}}${r}"
+done
+IFS=$NL
+for r in $others; do
+  echo "! plugins   two helmup plugins are installed: $(plugin_id "$self/..") ($self/..) and $(plugin_id "$r/..") ($r/..);"
+  echo "            the /helmup skills run their own plugin's helpers; a bare helmup-* command runs whichever is first on PATH. Disable one in /plugin."
+done
+IFS=$old_ifs
+
+if [ "$missing" -eq 0 ]; then
+  echo "helmup doctor: ready"
+  exit 0
+fi
+echo "helmup doctor: fix the items marked ✗, then run /helmup:upgrade again"
+exit 1
