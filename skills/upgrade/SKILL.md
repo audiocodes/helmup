@@ -2,13 +2,14 @@
 name: upgrade
 description: 'Upgrade a Helm wrapper chart to a newer upstream version in one command — finds the new version, warns when it crosses major versions (or minor versions of a 0.x chart), diffs defaults (including the ones that changed under you), images and CRDs, migrates your values*.yaml (keeping comments), validates with helm lint/template, shows one summary and asks once (with --interactive it also asks which version to stop at, which changed defaults to pin and which new options to adopt), then bumps Chart.yaml and the values files in place. Reads the cluster read-only when one is connected (kubeVersion, served APIs, CRDs, release values drift); never installs, upgrades or deletes anything in a cluster. Use when: upgrade helm chart, bump chart version, update helm dependency, new chart version, migrate helm values, helm chart upgrade, chart is outdated.'
 argument-hint: "[chart-dir] [version|latest] [--interactive] [--env <name>]... [--offline] [--context <name>]"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-doctor:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-version-check:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-discover:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-extract:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-image-diff:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-crd-delivery:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-values-diff:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-release-values:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-stage:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-render-apis:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-lock-refresh:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-pull-oci:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-pod-health:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-validate:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-staged-diff:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-gap:*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/helmup-markers:*) Bash(helm show:*) Bash(helm search:*) Bash(helm repo list:*) Bash(helm repo ls:*) Bash(helm repo update:*) Bash(helm repo up:*) Bash(helm repo add:*) Bash(helm repo index:*) Bash(helm version:*) Bash(helm list:*) Bash(helm history:*) Bash(helm get metadata:*) Bash(kubectl config current-context:*) Bash(kubectl version:*) Bash(kubectl api-versions:*)
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-doctor *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-version-check *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-discover *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-extract *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-image-diff *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-crd-delivery *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-values-diff *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-release-values *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-stage *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-render-apis *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-lock-refresh *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-pull-oci *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-pod-health *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-validate *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-staged-diff *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-gap *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-markers *) Bash(helm show:*) Bash(helm search:*) Bash(helm repo list:*) Bash(helm repo ls:*) Bash(helm repo update:*) Bash(helm repo up:*) Bash(helm repo add:*) Bash(helm repo index:*) Bash(helm version:*) Bash(helm list:*) Bash(helm history:*) Bash(helm get metadata:*) Bash(kubectl config current-context:*) Bash(kubectl version:*) Bash(kubectl api-versions:*)
 hooks:
   PreToolUse:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/guard-cluster.sh\""
+          command: "bash"
+          args: ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-cluster.sh"]
 ---
 
 # /helmup:upgrade
@@ -31,9 +32,9 @@ Arguments: `$ARGUMENTS`
   adopted options only to `values-<name>.yaml` / `values.<name>.yaml`. It never limits the
   required migration (Step 6) or validation (Step 7).
 
-Run every helper by the full path written in the steps below (`${CLAUDE_PLUGIN_ROOT}/bin/…`),
-never by bare name: another helmup plugin's copy may be first on PATH. Quote the path only if it
-holds a space.
+Run every helper exactly as written in the steps below, `bash` and then its full path
+(`bash ${CLAUDE_PLUGIN_ROOT}/bin/…`), never by bare name: another helmup plugin's copy may be
+first on PATH, and only that form is pre-approved. Quote the path only if it holds a space.
 
 ## Ground rules — these hold for the whole run
 
@@ -70,7 +71,7 @@ holds a space.
 
 ## Step 1 — Preflight
 
-Run `${CLAUDE_PLUGIN_ROOT}/bin/helmup-doctor --quiet`. If it exits non-zero, show its output and
+Run `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-doctor --quiet`. If it exits non-zero, show its output and
 stop.
 
 ## Step 2 — Discover the chart
@@ -85,7 +86,7 @@ stop.
      the two file names you looked for (`values-<name>.yaml` or `values.<name>.yaml`), and that
      no upgrade was prepared; then end your turn without asking anything and without offering a
      next step.
-2. Run `${CLAUDE_PLUGIN_ROOT}/bin/helmup-version-check --dir <chart-dir> --format json`. Exit
+2. Run `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-version-check --dir <chart-dir> --format json`. Exit
    codes: 0 up to date, 10 minor/patch available, 20 major available, 30 deprecated/withdrawn upstream, 1 error or
    an upstream that did not answer (`"status": "unreachable"` in the JSON).
    - Exit 1 with a dependency `unreachable` → say its repository could not be queried (network,
@@ -121,18 +122,18 @@ Skip this step entirely if `--offline` was given or `command -v kubectl` finds n
      revision, chart version and appVersion; on a helm without `get metadata`, use
      `helm history <release> -n <ns> --max 1 -o json` instead) and the deployed values, flattened
      and redacted in one step, never saved to disk:
-     `${CLAUDE_PLUGIN_ROOT}/bin/helmup-release-values <release> -n <ns> [--kube-context <ctx>]`.
+     `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-release-values <release> -n <ns> [--kube-context <ctx>]`.
      Never run `helm status` or `helm get values|notes|manifest|all|hooks` yourself: their raw
      output carries the release's values, notes or rendered manifest, unredacted, and any of those
      can hold Secret data.
-   - **Pods**: `${CLAUDE_PLUGIN_ROOT}/bin/helmup-pod-health <release> <ns> [<ctx>]` (name, ready,
+   - **Pods**: `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-pod-health <release> <ns> [<ctx>]` (name, ready,
      status, restarts, node; never run `kubectl get pods` yourself, its `-o yaml` holds pod specs).
    Everything collected here only feeds Steps 5 and 8.
 
 ## Step 4 — Target version and extraction
 
 1. Target = the argument, else `latest.chartVersion` from Step 2.
-   **Gap check**: `${CLAUDE_PLUGIN_ROOT}/bin/helmup-gap --current <current> --target <target> --helm-repo <repository> --chart-name <name>`,
+   **Gap check**: `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-gap --current <current> --target <target> --helm-repo <repository> --chart-name <name>`,
    with the dependency's versions as its `Chart.yaml` writes them (an `oci://` repository is
    passed the same way and answers that its stops were not checked). Keep its `GAP_LINE` and
    `GAP_STOPS`. Exit 1 (a version range such as `~1.16.0`, or a prerelease) means the gap was not
@@ -141,18 +142,18 @@ Skip this step entirely if `--offline` was given or `command -v kubectl` finds n
    if an upstream migration guide you read names a different path, say so and cite it. On a 0.x chart
    each minor version counts as a step, since any of them may break.
 2. **Helm repository** (`https://…`):
-   - Show the path: `${CLAUDE_PLUGIN_ROOT}/bin/helmup-discover --list-span <current> --helm-repo <repository> --chart-name <name>`.
+   - Show the path: `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-discover --list-span <current> --helm-repo <repository> --chart-name <name>`.
      Keep its `LISTED_COUNT` and note major-version crossings; don't re-print every row later.
    - With `--interactive`: do `## Which version` of `${CLAUDE_SKILL_DIR}/references/interactive.md` here, before extracting.
    - `mkdir -p upgrade/helmup`, then extract both versions:
-     `${CLAUDE_PLUGIN_ROOT}/bin/helmup-extract --chart-name <name> --chart-version <current> --helm-repo <repository> --output-dir upgrade/helmup`
-     `${CLAUDE_PLUGIN_ROOT}/bin/helmup-extract --chart-name <name> --chart-version <target> --helm-repo <repository> --output-dir upgrade/helmup`
+     `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-extract --chart-name <name> --chart-version <current> --helm-repo <repository> --output-dir upgrade/helmup`
+     `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-extract --chart-name <name> --chart-version <target> --helm-repo <repository> --output-dir upgrade/helmup`
      An earlier, complete extraction of the same chart and version is reused (exit 0). Exit 4 means
      the directory exists but is not that chart, or is incomplete: tell the user, and stop.
      Each version's chart directory is `upgrade/helmup/<name>-<version>`.
 3. **OCI registry** (`oci://…`): there is no index to list, so skip the span listing (say so).
    Pull each version into its own directory:
-   `${CLAUDE_PLUGIN_ROOT}/bin/helmup-pull-oci <repository> <name> <version>` (it pulls into
+   `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-pull-oci <repository> <name> <version>` (it pulls into
    `upgrade/helmup/<name>-<version>` and prints the chart path; exit 4 means it is already there)
    Each version's chart directory is `upgrade/helmup/<name>-<version>/<name>` (helm untars
    into a folder named after the chart).
@@ -163,7 +164,7 @@ Skip this step entirely if `--offline` was given or `command -v kubectl` finds n
 
 Run each and keep the results:
 
-1. **Values**: `${CLAUDE_PLUGIN_ROOT}/bin/helmup-values-diff --old <old>/values.yaml --new <new>/values.yaml --prefix <alias-or-name> --user <each wrapper values file>`
+1. **Values**: `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-values-diff --old <old>/values.yaml --new <new>/values.yaml --prefix <alias-or-name> --user <each wrapper values file>`
    (one `--user` per file). Read every section. `USER_KEYS_REMOVED` and `USER_KEYS_RETYPED` are
    breaking until handled; `USER_KEYS_DEPRECATED` should be migrated; `USER_KEYS_NOT_IN_DEFAULTS`
    need a look in the new chart's `values.yaml` comments, `values.schema.json` or README.
@@ -173,8 +174,8 @@ Run each and keep the results:
    top-level `values.yaml` is compared: say that defaults inside its own subcharts (`charts/`)
    were not compared. `NEW_OPTIONS` lists the new upstream options, scored HIGH, MEDIUM or LOW
    against your files; in minimum mode only its count is used, in Step 8's last line.
-2. **Images**: `${CLAUDE_PLUGIN_ROOT}/bin/helmup-image-diff --old-chart <old> --new-chart <new>`
-3. **CRDs**: `${CLAUDE_PLUGIN_ROOT}/bin/helmup-crd-delivery <new> <old>`
+2. **Images**: `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-image-diff --old-chart <old> --new-chart <new>`
+3. **CRDs**: `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-crd-delivery <new> <old>`
    (CRDs in `crds/` are installed once and never upgraded by Helm — call that out if it applies).
    It also reads `charts/*.tgz` archives, without unpacking them. Relay every warning it prints:
    a skipped archive, or a file one tree cannot read, means those CRDs were **not compared**,
@@ -203,7 +204,7 @@ With `--interactive`: do `## Behaviour changes`, then `## New options`, of
 
 Read `${CLAUDE_SKILL_DIR}/references/migration-rules.md` now and follow it.
 
-1. Stage the chart: `${CLAUDE_PLUGIN_ROOT}/bin/helmup-stage <chart-dir>`. It copies the chart to
+1. Stage the chart: `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-stage <chart-dir>`. It copies the chart to
    `upgrade/helmup/stage/<dir-name>` (leaving out the scratch area and `.git`, which matters when
    the chart dir is `.`) and prints that path. All edits in this step and Step 7 happen on that
    copy. Exit 4 means a real copy of this chart is already staged: resume from it, or ask before
@@ -215,12 +216,12 @@ Read `${CLAUDE_SKILL_DIR}/references/migration-rules.md` now and follow it.
 3. Edit each staged values file per the rules: carry renamed/deprecated keys to their new names,
    bump pinned image tags that equal the old app version, leave everything else exactly as it was.
 4. **helmup markers**, on the staged copy only (rules: "helmup markers" in the migration rules):
-   - `${CLAUDE_PLUGIN_ROOT}/bin/helmup-markers strip <each staged values file>` removes the
+   - `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-markers strip <each staged values file>` removes the
      markers of earlier runs.
    - With `--interactive`: do `## Writing the answers` of `${CLAUDE_SKILL_DIR}/references/interactive.md`
      here, in place of the next five bullets: it runs `record`, the ignored-key and the bumped-tag
      markers itself, in the order its pin and adopted markers need. Never run `record` again after it.
-   - `${CLAUDE_PLUGIN_ROOT}/bin/helmup-markers record upgrade/helmup/stage/<dir-name>/values.yaml --from <current> --to <target> --prefix <alias-or-name> --old <old>/values.yaml --new <new>/values.yaml --user <each staged values file>`
+   - `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-markers record upgrade/helmup/stage/<dir-name>/values.yaml --from <current> --to <target> --prefix <alias-or-name> --old <old>/values.yaml --new <new>/values.yaml --user <each staged values file>`
      writes one line at the top of the base file counting the changed defaults the chart now
      inherits, a `(inherited)` line above the nearest key for each image tag that changed (none
      under a section that is off), and a `pin kept` line above each tag the file pins whose
@@ -232,7 +233,7 @@ Read `${CLAUDE_SKILL_DIR}/references/migration-rules.md` now and follow it.
      the `values.yaml` path, keeping the same `--user` list: it writes only that file's `pin kept`
      lines. When the wrapper has no `values.yaml`, run plain `record` once per values file instead,
      with that file as the only `--user`.
-   - For the report: `${CLAUDE_PLUGIN_ROOT}/bin/helmup-values-diff --old <old>/values.yaml --new <new>/values.yaml --prefix <alias-or-name> --user <each staged values file>`
+   - For the report: `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-values-diff --old <old>/values.yaml --new <new>/values.yaml --prefix <alias-or-name> --user <each staged values file>`
      on the staged files; its `DEFAULTS_CHANGED` rows are the report's `## Changed defaults (inherited)`.
    - Above each `USER_KEYS_REMOVED` key the migration left in place (R3), at the key's
      indentation: `# helmup: <current> -> <target>: the chart no longer reads this key`.
@@ -242,11 +243,11 @@ Read `${CLAUDE_SKILL_DIR}/references/migration-rules.md` now and follow it.
    - Exit 2 means the helper refused a path: say which, and stop.
 5. Record every change you make — key, old → new, which file, and why. You will show this list.
 6. **Self-check**, before Step 7 (rules: "Self-check" in the migration rules):
-   - `${CLAUDE_PLUGIN_ROOT}/bin/helmup-markers list <each staged values file>` prints one line per
+   - `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-markers list <each staged values file>` prints one line per
      marker. For each file, their count must equal 1 if its `RECORDED` `n` is above 0 (else 0),
      plus its `placed` and `pins`, plus the ignored-key and bumped-tag markers (with
      `--interactive`, plus the pin and adopted markers).
-   - `${CLAUDE_PLUGIN_ROOT}/bin/helmup-staged-diff <original> <staged>`, for each staged file,
+   - `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-staged-diff <original> <staged>`, for each staged file,
      prints a unified diff with credentials masked. It must show only the lines you listed as
      changes, the helmup markers among them; anything else is a mistake, so undo it.
 
@@ -256,19 +257,19 @@ Use the same release name for old and new so the comparison is fair: the Helm re
 Step 3 if found, else the wrapper chart's `name`.
 
 1. Baseline, per values file, on the **current** chart dir (read-only — validate builds on a copy):
-   `${CLAUDE_PLUGIN_ROOT}/bin/helmup-validate --chart-dir <chart-dir> --values-file <chart-dir>/<file> --env <env> --release-name <release> --deps-build --manifest-out upgrade/helmup/<env>-old.manifest`
+   `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-validate --chart-dir <chart-dir> --values-file <chart-dir>/<file> --env <env> --release-name <release> --deps-build --manifest-out upgrade/helmup/<env>-old.manifest`
    where `<env>` is the file's suffix (`values-prod.yaml` → `prod`, `values.yaml` → `default`).
 2. New, per values file, on the staged copy:
-   `${CLAUDE_PLUGIN_ROOT}/bin/helmup-validate --chart-dir upgrade/helmup/stage/<dir-name> --values-file upgrade/helmup/stage/<dir-name>/<file> --env <env> --release-name <release> --deps-build --baseline-manifest upgrade/helmup/<env>-old.manifest`
+   `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-validate --chart-dir upgrade/helmup/stage/<dir-name> --values-file upgrade/helmup/stage/<dir-name>/<file> --env <env> --release-name <release> --deps-build --baseline-manifest upgrade/helmup/<env>-old.manifest`
    Exit 0 = pass (read its warnings), 3 lint failed, 4 template failed, 6 dependency build failed.
    On a failure, fix the staged values if the cause is a values change you can make under the
    migration rules, then re-run. If you cannot fix it, it goes into the summary as a blocker.
-3. With a cluster: `${CLAUDE_PLUGIN_ROOT}/bin/helmup-render-apis <release> upgrade/helmup/stage/<dir-name> -f <values file>`
+3. With a cluster: `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-render-apis <release> upgrade/helmup/stage/<dir-name> -f <values file>`
    prints each rendered apiVersion, and only that. Compare them against
    `kubectl api-versions`: any group/version the cluster does not serve is **breaking** (a
    removed API, or a missing operator/CRD). Never run `helm template` or `helm lint` yourself:
    `helm template` prints every rendered Secret, and helm's errors can quote the values they came from.
-4. Refresh the staged lock: `${CLAUDE_PLUGIN_ROOT}/bin/helmup-lock-refresh --expect <dependency name> upgrade/helmup/stage/<dir-name>`
+4. Refresh the staged lock: `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-lock-refresh --expect <dependency name> upgrade/helmup/stage/<dir-name>`
    (runs `helm dependency update` on the staged copy only, and lists every lock change). Exit 3
    means another dependency moved too (a version range re-resolved): that is a **blocker** in
    the summary, listed with its old -> new version, and the staged lock is not applied.
@@ -325,7 +326,7 @@ Only after the user picked Apply or Apply values only.
 
 ## Step 10 — Recheck and report
 
-1. Re-run `${CLAUDE_PLUGIN_ROOT}/bin/helmup-validate` (Step 7 command, now on the real chart dir) for each values file.
+1. Re-run `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-validate` (Step 7 command, now on the real chart dir) for each values file.
 2. Write the report to `upgrade/helmup/reports/<name>-<current>-to-<target>-<YYYY-MM-DD>.md`
    using `${CLAUDE_SKILL_DIR}/references/report-template.md`.
 3. Finish with three lines: what changed, where the report is, and the next step —

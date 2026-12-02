@@ -1,8 +1,0 @@
-# Production overrides.
-cert-manager:
-  replicaCount: 3
-  podDisruptionBudget:
-    enabled: true
-    minAvailable: 1
-  extraArgs:
-    - --enable-certificate-owner-ref=true

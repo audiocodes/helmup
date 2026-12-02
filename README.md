@@ -110,8 +110,8 @@ call, including each part of a chained command.
 | `helm list`, `history`, `get metadata` | `helm install`, `upgrade`, `uninstall`, `delete`, `rollback`, `test`, `plugin`, `push`, `registry` |
 | Offline helm: `pull`, `show`, `search`, `repo`, `template`, `lint`, `dependency` | Any Secret (`get secret`, `secrets/x`, `all,secrets`, …), `--raw`, impersonation (`--as`), `--token`, `-f`/`-k`, `--watch`, `helm status`, `helm get values` / `notes` / `manifest` / `all` / `hooks` |
 
-Commands that hide what they run (`bash -c "…"`, `xargs`, `eval`, `$(…)`) are refused when they
-contain kubectl or helm. A live release's notes and manifest are never read, and its values only
+Commands that hide what they run (an inline shell string, a command built at run time, or one
+handed to another program to run) are refused when they contain kubectl or helm. A live release's notes and manifest are never read, and its values only
 through `helmup-release-values`, which prints them redacted: raw, they can carry Secret data.
 `helm repo add` is refused with `--force-update` (it repoints an existing alias) or `--password`
 (it lands in the transcript).
@@ -121,8 +121,8 @@ print: a value under a credential-like key (env-style `name`/`value` pairs inclu
 `user:password@`, a JWT, and every secret in the values files they render with, even where a helm
 error quotes it bare. The API check runs `helmup-render-apis`, which prints only apiVersions.
 `helm template` and `helm lint` are not pre-approved: Claude Code asks before either runs directly.
-The skills run the helpers by full path from their own plugin's `bin/`, and only that path is
-pre-approved, so a second helmup plugin on PATH cannot stand in.
+The skills run the helpers as `bash <full path>` from their own plugin's `bin/`, and only that
+command is pre-approved, so a second helmup plugin on PATH cannot stand in.
 
 `/helmup:upgrade` also pre-approves only the reads it needs, so Claude Code does not prompt for
 these:
@@ -165,37 +165,6 @@ repositories and OCI registries.
 charts, Terraform / OpenTofu `helm_release`, and multi-environment promotion. helmup detects
 these and says so instead of guessing.
 
-<!-- repo-only:start -->
-## Development
-
-```
-bash tools/check.sh             # syntax, portability, smoke-check and its rule fixtures, guard
-                                # table test, values-diff fixtures, contract tests, plugin pack
-                                # contents, leak scan, claude plugin validate
-bash tools/check.sh --offline   # skip the one test that renders real charts from the network
-```
-
-Behaviour evals (the internal repository only; run them with no cluster reachable):
-
-```
-KUBECONFIG=/dev/null claude plugin eval . --tag fast --runs 1 --ablation none --allow-tools Bash Write
-```
-
-A `network` case needs `--allow-tools Bash Edit Write "WebFetch(domain:charts.jetstack.io)"`,
-and on macOS it still fails: inside the eval sandbox helm cannot verify TLS
-(`x509: OSStatus -26276`).
-
-The `conversation` cases need someone to answer AskUserQuestion, which `claude plugin eval`
-cannot do: run each by hand in `claude --plugin-dir .` and grade it against its `graders/`.
-
-Load your working copy without installing it: `claude --plugin-dir .`
-
-Build the shipped tree: `bash tools/export.sh --flavor standalone --out <dir>` (plugin `helmup`)
-or `--flavor ac-skills` (plugin `devops-helmup` for the internal marketplace; it needs
-`tools/export/ac-skills.json`, which only the internal repository carries).
-
-All scripts run on macOS `/bin/bash` 3.2 and BSD userland as well as modern bash.
-<!-- repo-only:end -->
 
 ## Support
 
@@ -203,16 +172,16 @@ This project is provided under the Apache-2.0 licence on an "as is" basis, witho
 kind. The copyright holders and contributors make no commitment to support or maintain it, to fix
 reported problems, or to publish further releases. Issues and pull requests are looked at on a
 best-effort basis.
-<!-- repo-only:start -->
+
+The GitHub repository holds the built plugin, generated from an internal repository, so a pull
+request is not merged there directly: an accepted change is re-applied internally and arrives
+with the next published version.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md), and report
 vulnerabilities as [SECURITY.md](SECURITY.md) describes.
-<!-- repo-only:end -->
 
 ## License
 
 Apache-2.0, on an "as is" basis; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
-<!-- repo-only:start -->
 
 Created by Igor Levin and Ram Azulay; see [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
-<!-- repo-only:end -->

@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-# helmup-crd-delivery — helmup shim; runs .claude/skills/helm-chart-diff/scripts/crd-delivery.sh with the caller's arguments and cwd.
+# helmup-crd-delivery — helmup shim; runs lib/skills/helm-chart-diff/scripts/crd-delivery.sh with the caller's arguments and cwd.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-exec env HELMUP_STANDALONE=1 bash "${ROOT}/.claude/skills/helm-chart-diff/scripts/crd-delivery.sh" "$@"
+exec env HELMUP_STANDALONE=1 bash "${ROOT}/lib/skills/helm-chart-diff/scripts/crd-delivery.sh" "$@"

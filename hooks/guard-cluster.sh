@@ -31,23 +31,23 @@ INPUT=$(cat)
 deny() {
   local reason="helmup read-only guard: $1"
   # A raw control character would make the JSON invalid, and an invalid deny is not enforced.
-  reason=$(printf '%s' "$reason" | LC_ALL=C tr '\001-\037\177' ' ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$reason"
+  jq -cn --arg r "$reason" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}' 2>/dev/null \
+    || echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"helmup read-only guard refused this command; install jq to see why."}}'
   exit 0
 }
 
 # --- extract tool_input.command ------------------------------------------------------------
 CMD=""
 EXTRACTED=false
-if command -v jq >/dev/null 2>&1; then
-  if CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null); then
+if command -v jq >/dev/null 2>/dev/null; then
+  if CMD=$(jq -r '.tool_input.command // empty' <<< "$INPUT" 2>/dev/null); then
     EXTRACTED=true
   fi
 fi
-if [ "$EXTRACTED" = false ] && command -v python3 >/dev/null 2>&1; then
-  if CMD=$(printf '%s' "$INPUT" | python3 -c 'import json,sys
+if [ "$EXTRACTED" = false ] && command -v python3 >/dev/null 2>/dev/null; then
+  if CMD=$(python3 -c 'import json,sys
 d=json.load(sys.stdin)
-print((d.get("tool_input") or {}).get("command") or "")' 2>/dev/null); then
+print((d.get("tool_input") or {}).get("command") or "")' <<< "$INPUT" 2>/dev/null); then
     EXTRACTED=true
   fi
 fi
@@ -62,12 +62,12 @@ fi
 [ -z "$CMD" ] && exit 0
 
 # Join backslash-newline continuations (an odd run of trailing backslashes), as bash does.
-NAIVE=$(printf '%s\n' "$CMD" | awk '{ if (match($0, /\\+$/) && RLENGTH % 2) { printf "%s", substr($0, 1, length($0) - 1) } else print }')
+NAIVE=$(awk '{ if (match($0, /\\+$/) && RLENGTH % 2) { ORS = ""; print substr($0, 1, length($0) - 1); ORS = "\n" } else print }' <<< "$CMD")
 # Bash never continues a comment or a single-quoted line; this join knows quotes and comments.
-AWARE=$(printf '%s\n' "$CMD" | awk '
+AWARE=$(awk -v sq="'" '
   { s = s (NR > 1 ? "\n" : "") $0 }
   END {
-    sq = sprintf("%c", 39); n = length(s); q = ""; com = 0; prev = "\n"; esc = 0; out = ""
+    n = length(s); q = ""; com = 0; prev = "\n"; esc = 0; out = ""
     for (i = 1; i <= n; i++) {
       c = substr(s, i, 1)
       if (com) { if (c == "\n") com = 0; out = out c; prev = c; esc = 0; continue }
@@ -84,7 +84,7 @@ AWARE=$(printf '%s\n' "$CMD" | awk '
       out = out c; prev = c; esc = 0
     }
     print out
-  }')
+  }' <<< "$CMD")
 # Any join can hide a line bash runs on its own, so the lines unjoined are checked as well.
 RAW=$CMD
 CMD=$NAIVE
@@ -93,10 +93,10 @@ $AWARE"
 [ "$RAW" != "$NAIVE" ] && CMD="$CMD
 $RAW"
 # The skill's PATH fallback names its own helpers through the plugin root; read that as literal.
-CMD=$(printf '%s' "$CMD" | sed -e 's#\${CLAUDE_PLUGIN_ROOT}/bin/helmup-#/plugin-root/bin/helmup-#g' -e 's#\$CLAUDE_PLUGIN_ROOT/bin/helmup-#/plugin-root/bin/helmup-#g')
+CMD=$(sed -e 's#\${CLAUDE_PLUGIN_ROOT}/bin/helmup-#/plugin-root/bin/helmup-#g' -e 's#\$CLAUDE_PLUGIN_ROOT/bin/helmup-#/plugin-root/bin/helmup-#g' <<< "$CMD")
 
 # Fast path: nothing kubectl/helm-shaped, even with quotes and escapes removed, and nothing dynamic.
-FLAT=$(printf '%s' "$CMD" | tr -d '"'"'"'\\')
+FLAT=$(tr -d '"'"'"'\\' <<< "$CMD")
 case "$FLAT" in
   *kubectl*|*helm*|*'$'*|*'`'*) ;;
   *) exit 0 ;;
@@ -107,7 +107,7 @@ set -f   # word splitting below must never glob-expand
 # Is a token kubectl or helm, ignoring quotes and a leading path?
 tool_of() {
   local t="$1"
-  t=$(printf '%s' "$t" | tr -d '"'"'"'\\')
+  t=$(tr -d '"'"'"'\\' <<< "$t")
   t="${t##*/}"
   case "$t" in
     kubectl|kubectl.exe) echo kubectl ;;
@@ -117,11 +117,33 @@ tool_of() {
 }
 
 # A program word with quotes, backslashes and any leading path removed.
-norm() { local t; t=$(printf '%s' "$1" | tr -d '"'"'"'\\'); printf '%s' "${t##*/}"; }
+norm() { local t; t=$(tr -d '"'"'"'\\' <<< "$1"); cat <<< "${t##*/}"; }
+
+# This plugin's own bin/, found from the guard's path; empty (trusting no helper) if it cannot be.
+PLUGIN_BIN_L=""; PLUGIN_BIN_P=""
+case "$0" in
+  */*) PLUGIN_BIN_L=$(CDPATH='' cd "${0%/*}/../bin" 2>/dev/null && pwd) || PLUGIN_BIN_L=""
+       PLUGIN_BIN_P=$(CDPATH='' cd "${0%/*}/../bin" 2>/dev/null && pwd -P) || PLUGIN_BIN_P="" ;;
+esac
+
+# Is this program word this plugin's own bin/helmup-<name>, by its full path and with no ".."?
+# Only such a helper may take a variable argument: a helmup-* script anywhere else, or a bare
+# name PATH resolves, could be anyone's, and would run whatever the variable holds.
+own_helper() {
+  local t name dir
+  t=$(tr -d '"'"'"'\\' <<< "$1")
+  case "$t" in */../*|*/./*|*//*) return 1 ;; esac
+  name=${t##*/}; dir=${t%/*}
+  [ "$dir" != "$t" ] && [ -n "$PLUGIN_BIN_P" ] || return 1
+  case "$name" in helmup-*) ;; *) return 1 ;; esac
+  case "$name" in *[!a-z0-9-]*) return 1 ;; esac
+  [ "$dir" = "$PLUGIN_BIN_L" ] || [ "$dir" = "$PLUGIN_BIN_P" ] || return 1
+  [ -f "$PLUGIN_BIN_P/$name" ]
+}
 
 # Does the command contain a kubectl/helm WORD anywhere (not helmup-*, not helm-charts/)?
 mentions_tool=false
-for tok in $(printf '%s' "$CMD" | tr ';|&(){}<>`$=' '            '); do
+for tok in $(tr ';|&(){}<>`$=' '            ' <<< "$CMD"); do
   if [ -n "$(tool_of "$tok")" ]; then mentions_tool=true; break; fi
 done
 if [ "$mentions_tool" = false ]; then
@@ -130,11 +152,11 @@ if [ "$mentions_tool" = false ]; then
 else
   # Indirection the guard cannot see through.
   case "$CMD" in
-    *'$('*|*'`'*) deny "command substitution around kubectl/helm is not allowed; run the command directly." ;;
+    *'$('*|*'`'*) deny "command substitution around kubectl/helm is refused; run the command directly." ;;
   esac
 fi
 
-lower() { printf '%s' "$1" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz'; }
+lower() { tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz' <<< "$1"; }
 
 # Is a resource argument a Secret? Checks every comma/slash part: secret, secrets, secret.v1 ...
 is_secret_ref() {
@@ -164,12 +186,12 @@ kubectl_flag_takes_value() {
 check_kubectl() { # $@ = tokens after "kubectl"
   local tok t verb="" sub="" skip=false args=""
   for tok in "$@"; do
-    t=$(printf '%s' "$tok" | tr -d '"'"'"'')
+    t=$(tr -d '"'"'"'' <<< "$tok")
     case "$t" in
-      --raw|--raw=*) deny "kubectl --raw is not allowed (it reaches arbitrary API paths)." ;;
-      --as|--as=*|--as-group|--as-group=*|--as-uid|--as-uid=*) deny "kubectl impersonation (--as*) is not allowed." ;;
-      --token|--token=*|--username|--username=*|--password|--password=*) deny "passing kubectl credentials on the command line is not allowed." ;;
-      -f|--filename|--filename=*|-f=*|-k|--kustomize|--kustomize=*) deny "kubectl -f/-k (file or kustomize input) is not allowed; name resources directly." ;;
+      --raw|--raw=*) deny "kubectl --raw is refused (it reaches arbitrary API paths)." ;;
+      --as|--as=*|--as-group|--as-group=*|--as-uid|--as-uid=*) deny "kubectl impersonation (--as*) is refused." ;;
+      --token|--token=*|--username|--username=*|--password|--password=*) deny "passing kubectl credentials on the command line is refused." ;;
+      -f|--filename|--filename=*|-f=*|-k|--kustomize|--kustomize=*) deny "kubectl -f/-k (file or kustomize input) is refused; name resources directly." ;;
       -w|--watch|--watch=*|--watch-only|--watch-only=*) deny "kubectl --watch never returns; take a single snapshot instead." ;;
     esac
     if [ "$skip" = true ]; then skip=false; continue; fi
@@ -186,22 +208,22 @@ check_kubectl() { # $@ = tokens after "kubectl"
     "") return 0 ;;                                   # bare "kubectl" / "kubectl --help"
     get|describe|top)
       for t in $args; do
-        if is_secret_ref "$t"; then deny "reading Kubernetes Secrets is not allowed."; fi
+        if is_secret_ref "$t"; then deny "reading Kubernetes Secrets is refused."; fi
       done
       return 0 ;;
     explain|api-resources|api-versions|version|options|help) return 0 ;;
     cluster-info)
-      [ "$sub" = "dump" ] && deny "kubectl cluster-info dump is not allowed (it dumps far more than needed)."
+      [ "$sub" = "dump" ] && deny "kubectl cluster-info dump is refused (it dumps far more than needed)."
       return 0 ;;
     auth)
       case "$sub" in can-i|whoami) return 0 ;; esac
-      deny "only 'kubectl auth can-i' and 'kubectl auth whoami' are allowed." ;;
+      deny "only 'kubectl auth can-i' and 'kubectl auth whoami' are permitted." ;;
     config)
       case "$sub" in
         current-context|get-contexts|get-clusters|get-users) return 0 ;;
         view) return 0 ;;                             # --raw already refused above
       esac
-      deny "'kubectl config $sub' changes or exposes kubeconfig; only current-context, get-contexts, get-clusters and view (without --raw) are allowed." ;;
+      deny "'kubectl config $sub' changes or exposes kubeconfig; only current-context, get-contexts, get-clusters and view (without --raw) are permitted." ;;
   esac
   deny "'kubectl $verb' is not a read-only command. helmup never changes a cluster; deploy through your GitOps flow."
 }
@@ -224,10 +246,10 @@ helm_flag_takes_value() {
 check_helm() { # $@ = tokens after "helm"
   local tok t verb="" sub="" skip=false
   for tok in "$@"; do
-    t=$(printf '%s' "$tok" | tr -d '"'"'"'')
+    t=$(tr -d '"'"'"'' <<< "$tok")
     case "$t" in
-      --kube-as-user|--kube-as-user=*|--kube-as-group|--kube-as-group=*) deny "helm impersonation (--kube-as-*) is not allowed." ;;
-      --kube-token|--kube-token=*) deny "passing a cluster token to helm is not allowed." ;;
+      --kube-as-user|--kube-as-user=*|--kube-as-group|--kube-as-group=*) deny "helm impersonation (--kube-as-*) is refused." ;;
+      --kube-token|--kube-token=*) deny "passing a cluster token to helm is refused." ;;
     esac
     if [ "$skip" = true ]; then skip=false; continue; fi
     case "$t" in
@@ -246,10 +268,10 @@ check_helm() { # $@ = tokens after "helm"
   # read-only allowlist fails: only the repo-add cases in guard-cluster-cases.txt notice.
   if [ "$verb" = repo ] && [ "$sub" = add ]; then
     for tok in "$@"; do
-      t=$(printf '%s' "$tok" | tr -d '"'"'"'')
+      t=$(tr -d '"'"'"'' <<< "$tok")
       case "$t" in
-        --force-update|--force-update=*) deny "'helm repo add --force-update' is not allowed (it repoints an existing alias); pick a new alias instead." ;;
-        --password|--password=*) deny "'helm repo add --password' is not allowed (the password would land in the transcript); add the repository without credentials, or ask the user to add it." ;;
+        --force-update|--force-update=*) deny "'helm repo add --force-update' is refused (it repoints an existing alias); pick a new alias instead." ;;
+        --password|--password=*) deny "'helm repo add --password' is refused (the password would land in the transcript); add the repository without credentials, or ask the user to add it." ;;
       esac
     done
   fi
@@ -258,23 +280,23 @@ check_helm() { # $@ = tokens after "helm"
     "") return 0 ;;
     list|ls|history|hist) return 0 ;;
     status)
-      deny "'helm status' is not allowed (it prints the chart's rendered notes, which can carry Secret data); use 'helm list -o json' or 'helm get metadata -o json'." ;;
+      deny "'helm status' is refused (it prints the chart's rendered notes, which can carry Secret data); use 'helm list -o json' or 'helm get metadata -o json'." ;;
     show|inspect|search|repo|pull|fetch|template|lint|dependency|dep|dependencies|package|verify|version|env|completion|help|create)
       return 0 ;;
     get)
       case "$sub" in
         metadata) return 0 ;;
       esac
-      deny "'helm get ${sub:-<none>}' is not allowed (values, notes, manifest, all and hooks can print Secret data); use 'helm get metadata'." ;;
+      deny "'helm get ${sub:-<none>}' is refused (values, notes, manifest, all and hooks can print Secret data); use 'helm get metadata'." ;;
     install|upgrade|delete|del|uninstall|un|rollback|test|plugin|push|registry)
       deny "'helm $verb' changes a cluster, a registry or helm itself. helmup only edits files; deploy through your GitOps flow." ;;
   esac
-  deny "'helm $verb' is not on helmup's read-only allowlist."
+  deny "'helm $verb' is not on helmup's read-only list."
 }
 
 # --- walk every segment ------------------------------------------------------------------------
 # Separators: ; | & (covers && and ||), newlines, parentheses and braces.
-SEGMENTS=$(printf '%s\n' "$CMD" | tr ';|&(){}`' '\n\n\n\n\n\n\n\n')
+SEGMENTS=$(tr ';|&(){}`' '\n\n\n\n\n\n\n\n' <<< "$CMD")
 
 OLDIFS=$IFS
 IFS='
@@ -295,12 +317,16 @@ for seg in $SEGMENTS; do
       exec|time|nice|nohup|builtin) shift; prefixed=true ;;
       env) shift; prefixed=true ;;
       timeout|gtimeout) shift; [ $# -gt 0 ] && shift; prefixed=true ;;      # timeout <duration>
-      sudo) deny "sudo with kubectl/helm is not allowed." ;;
+      sudo) deny "sudo with kubectl/helm is refused." ;;
       *) break ;;
     esac
   done
   [ $# -eq 0 ] && { IFS='
 '; continue; }
+  # The skills run their helpers as `bash <plugin root>/bin/helmup-<name>`: the path is the program.
+  if [ $# -ge 2 ] && [ "$(norm "$1")" = bash ] && own_helper "$2"; then
+    shift
+  fi
   case "$1" in
     *'$'*|*'`'*) deny "a command name built from a variable or substitution ($1) cannot be checked; run the program by its literal name or path." ;;
   esac
@@ -313,10 +339,10 @@ for seg in $SEGMENTS; do
     done
   fi
   # Only programs that never run an argument may take a variable or substitution as one.
-  if [ "$safe_lookup" = false ]; then
+  if [ "$safe_lookup" = false ] && ! own_helper "$1"; then
     runner=$(norm "$1")
     case "$runner" in
-      echo|printf|cat|ls|grep|egrep|fgrep|test|'['|head|tail|wc|cd|mkdir|basename|dirname|realpath|readlink|stat|uniq|cut|tr|jq|which|type|whereis|helmup-*) ;;
+      echo|printf|cat|ls|grep|egrep|fgrep|test|'['|head|tail|wc|cd|mkdir|basename|dirname|realpath|readlink|stat|uniq|cut|tr|jq|which|type|whereis) ;;
       *) for tok in "$@"; do
            case "$tok" in
              *'$'*|*'`'*) deny "'$runner' with a variable or substitution ($tok) may run a command the guard cannot check; write the value literally." ;;

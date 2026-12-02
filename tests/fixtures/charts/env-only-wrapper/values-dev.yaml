@@ -1,6 +1,0 @@
-# Development overrides. This wrapper has no values.yaml.
-cert-manager:
-  replicaCount: 1
-
-  webhook:
-    replicaCount: 1

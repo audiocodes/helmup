@@ -1,4 +1,0 @@
-app:
-  ingress: null
-  probes:
-    - name: startup

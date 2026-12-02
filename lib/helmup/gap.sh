@@ -44,7 +44,7 @@ if [ -n "$LISTING" ]; then
 else
   case "$REPO" in
     oci://*) REASON="OCI registry"; : > "$TMP/listing" ;;
-    *) HELMUP_STANDALONE=1 bash "${ROOT}/.claude/skills/helm-chart-discover/scripts/discover.sh" \
+    *) HELMUP_STANDALONE=1 bash "${ROOT}/lib/skills/helm-chart-discover/scripts/discover.sh" \
          --list-all --helm-repo "$REPO" --chart-name "$NAME" > "$TMP/listing" 2>/dev/null || : > "$TMP/listing" ;;
   esac
 fi

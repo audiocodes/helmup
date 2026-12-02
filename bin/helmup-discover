@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# helmup-discover — helmup shim; runs .claude/skills/helm-chart-discover/scripts/discover.sh with the caller's arguments and cwd.
+# helmup-discover — helmup shim; runs lib/skills/helm-chart-discover/scripts/discover.sh with the caller's arguments and cwd.
 # The skill pre-approves this command, so it takes only Helm-repository listing: --list-span <v>,
 # --list-all, --list-recent, --helm-repo <url>, --chart-name <name>, --include-prereleases, --help.
 # Git mode (--repo-path, --clone-repo, --tag, ...) clones or reads a repository on disk and is
@@ -11,8 +11,8 @@ for a in "$@"; do
   case "$a" in
     --list-span|--helm-repo|--chart-name) expect_value=true ;;
     --list-span=*|--helm-repo=*|--chart-name=*|--list-all|--list-recent|--include-prereleases|-h|--help) ;;
-    *) echo "helmup-discover: ${a%%=*} is not available here; this command lists Helm-repository versions only (--list-span, --list-all, --list-recent, --helm-repo, --chart-name, --include-prereleases). Run ${ROOT}/.claude/skills/helm-chart-discover/scripts/discover.sh for anything else." >&2
+    *) echo "helmup-discover: ${a%%=*} is not available here; this command lists Helm-repository versions only (--list-span, --list-all, --list-recent, --helm-repo, --chart-name, --include-prereleases). Run ${ROOT}/lib/skills/helm-chart-discover/scripts/discover.sh for anything else." >&2
        exit 1 ;;
   esac
 done
-exec env HELMUP_STANDALONE=1 bash "${ROOT}/.claude/skills/helm-chart-discover/scripts/discover.sh" "$@"
+exec env HELMUP_STANDALONE=1 bash "${ROOT}/lib/skills/helm-chart-discover/scripts/discover.sh" "$@"

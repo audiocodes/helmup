@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# helmup-validate — helmup shim; runs .claude/skills/helm-validate/scripts/validate.sh with the caller's arguments and cwd.
+# helmup-validate — helmup shim; runs lib/skills/helm-validate/scripts/validate.sh with the caller's arguments and cwd.
 # The skill pre-approves this command, so the two file options are held to the scratch area:
 # --manifest-out (its one write) and --baseline-manifest (a read whose differing lines are
 # printed). Each path's directory, symlinks resolved, must be ./upgrade/helmup or below it.
@@ -23,7 +23,7 @@ for a in "$@"; do
   esac
   case "$prev" in --manifest-out|--baseline-manifest) opt="$prev"; path="$a" ;; esac
   if [ -n "$opt" ] && ! in_scratch "$path"; then
-    echo "helmup-validate: ${opt} must be under ./upgrade/helmup/ (got: ${path}). Run ${ROOT}/.claude/skills/helm-validate/scripts/validate.sh to use other paths." >&2
+    echo "helmup-validate: ${opt} must be under ./upgrade/helmup/ (got: ${path}). Run ${ROOT}/lib/skills/helm-validate/scripts/validate.sh to use other paths." >&2
     exit 1
   fi
   prev="$a"
@@ -41,6 +41,6 @@ for a in "$@"; do
   esac
   prev="$a"
 done
-env HELMUP_STANDALONE=1 bash "${ROOT}/.claude/skills/helm-validate/scripts/validate.sh" "$@" 2>&1 \
-  | bash "${ROOT}/lib/helmup/redact-text.sh" ${redact_args[@]+"${redact_args[@]}"}
+env HELMUP_STANDALONE=1 bash "${ROOT}/lib/skills/helm-validate/scripts/validate.sh" "$@" 2>&1 \
+  | bash "${ROOT}/lib/helmup/redact-text.sh" "${redact_args[@]}"
 exit "${PIPESTATUS[0]}"

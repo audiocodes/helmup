@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# helmup-image-diff — helmup shim; runs .claude/skills/helm-chart-diff/scripts/image-diff.sh with the caller's arguments and cwd.
+# helmup-image-diff — helmup shim; runs lib/skills/helm-chart-diff/scripts/image-diff.sh with the caller's arguments and cwd.
 # The skill pre-approves this command and a failed render prints helm's stderr, which can quote a
 # values secret (`fail .Values.token`): its whole output goes through the credential redactor,
 # seeded with every values file it renders with (both charts' values.yaml and the subcharts'
@@ -18,6 +18,6 @@ for a in "$@"; do
   prev="$a"
 done
 set -o pipefail
-env HELMUP_STANDALONE=1 bash "${ROOT}/.claude/skills/helm-chart-diff/scripts/image-diff.sh" "$@" 2>&1 \
-  | bash "${ROOT}/lib/helmup/redact-text.sh" ${redact_args[@]+"${redact_args[@]}"}
+env HELMUP_STANDALONE=1 bash "${ROOT}/lib/skills/helm-chart-diff/scripts/image-diff.sh" "$@" 2>&1 \
+  | bash "${ROOT}/lib/helmup/redact-text.sh" "${redact_args[@]}"
 exit "${PIPESTATUS[0]}"

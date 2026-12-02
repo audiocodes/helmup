@@ -1,3 +1,0 @@
-app:
-  ingress: {className: nginx}
-  cache: {size: 9}

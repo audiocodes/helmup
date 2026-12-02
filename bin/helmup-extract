@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# helmup-extract — helmup shim; runs .claude/skills/helm-chart-extract/scripts/extract.sh with the caller's arguments and cwd.
+# helmup-extract — helmup shim; runs lib/skills/helm-chart-extract/scripts/extract.sh with the caller's arguments and cwd.
 # The skill pre-approves this command, so it takes only what Helm-repository extraction needs:
 # --chart-name, --chart-version, --helm-repo, --output-dir (and --help). Everything else is refused, notably
 # --force (deletes the destination) and git mode (--repo-path/--tag/--clone-repo check out a tag
@@ -29,8 +29,8 @@ for a in "$@"; do
     --output-dir=*) in_scratch "${a#--output-dir=}" || refuse_out "${a#--output-dir=}" ;;
     --chart-name=*|--chart-version=*|--helm-repo=*|-h|--help) ;;
     *)
-      echo "helmup-extract: ${a%%=*} is not available here; this command extracts from a Helm repository only (--chart-name, --chart-version, --helm-repo, --output-dir). Run ${ROOT}/.claude/skills/helm-chart-extract/scripts/extract.sh for anything else." >&2
+      echo "helmup-extract: ${a%%=*} is not available here; this command extracts from a Helm repository only (--chart-name, --chart-version, --helm-repo, --output-dir). Run ${ROOT}/lib/skills/helm-chart-extract/scripts/extract.sh for anything else." >&2
       exit 1 ;;
   esac
 done
-exec env HELMUP_STANDALONE=1 bash "${ROOT}/.claude/skills/helm-chart-extract/scripts/extract.sh" "$@"
+exec env HELMUP_STANDALONE=1 bash "${ROOT}/lib/skills/helm-chart-extract/scripts/extract.sh" "$@"

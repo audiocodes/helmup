@@ -1,6 +1,0 @@
-app:
-  ingress:
-    enabled: true
-    pathType: Exact
-  notifications:
-    enabled: true

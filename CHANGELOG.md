@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- `hooks/guard-cluster.sh` prints its deny with one `jq` command, or a fixed deny line when jq
+  is missing (the reason then reads "install jq to see why"); `/helmup:upgrade` registers it as
+  `command: bash` with the script in `args`. The plugin directory could not tell the old
+  printf-built answer never approves a call.
+- The skills run and pre-approve their helpers as `bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-<name>`
+  (rule `Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/helmup-<name> *)`), the form the plugin directory
+  can check, and the guard reads `bash <path>/helmup-<name>` as the helper itself.
+  Only this plugin's own `bin/helmup-<name>`, by its full path, may take a variable or
+  substitution as an argument; a `helmup-*` script anywhere else, a bare name found on PATH, or a
+  path with `..` is checked like any other program. `helmup-image-diff`, `helmup-validate` and `helmup-render-apis` pass their redactor arguments
+  as a plain `"${array[@]}"`.
+- The plugin also ships `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` and
+  `ACKNOWLEDGEMENTS.md`, so the built plugin is the whole public tree; the README and
+  CONTRIBUTING say GitHub holds that built tree. `--check-deprecated` asks GitHub for a chart's
+  README as raw text instead of decoding the API's base64 JSON with python3.
+- `.claude-plugin/icon.png`: the plugin's icon (a ship's wheel with an agent at its hub), for the
+  plugin directory.
+
 ## 0.4.0 — 2026-11-26
 
 - An upgrade records itself as one summary line at the top of the base `values.yaml`

@@ -1,1 +1,0 @@
-app: {podDisruptionBudget: {enabled: true}, ingress: {enabled: true}}
