@@ -242,7 +242,15 @@ own_helper() {
   case "$name" in helmup-*) ;; *) return 1 ;; esac
   case "$name" in *[!a-z0-9-]*) return 1 ;; esac
   [ "$dir" = "$PLUGIN_BIN_L" ] || [ "$dir" = "$PLUGIN_BIN_P" ] || return 1
-  [ -f "$PLUGIN_BIN_P/$name" ]
+  # The helpers by name, not a file test on a built path: guard-cluster-test.sh keeps this list
+  # equal to bin/, and a helper missing from it only loses its variable arguments (fails closed).
+  case "$name" in
+    helmup-crd-delivery|helmup-discover|helmup-doctor|helmup-extract|helmup-gap|helmup-image-diff|\
+    helmup-lock-refresh|helmup-markers|helmup-pod-health|helmup-pull-oci|helmup-release-values|\
+    helmup-render-apis|helmup-stage|helmup-staged-diff|helmup-validate|helmup-values-diff|\
+    helmup-version-check) return 0 ;;
+  esac
+  return 1
 }
 
 # Is this program name a shell, another interpreter that can read its program from stdin, a

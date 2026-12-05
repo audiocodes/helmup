@@ -274,7 +274,7 @@ list_crds() {
   local root="$1" side="$2" rel archives="" claimed="$NL" ferr skips
   [ -n "$root" ] || return 0
   # find names each dir it cannot open, or link loop, as ./<path>; nothing under it is compared.
-  ferr=$(cd "$root" && LC_ALL=C find -L . -type f 2>&1 >/dev/null) || true
+  ferr=$(cd "$root" && LC_ALL=C find -L . -type f \( -name '*.yaml' -o -name '*.yml' -o -name '*.json' -o -name '*.tgz' \) 2>&1 >/dev/null) || true
   if [ -n "$ferr" ]; then
     skips=$(printf '%s\n' "$ferr" | grep -o "\./[^ '\":]*" | sed -e 's|^\./||' -e 's|$|/|' | sort -u) || skips=""
     if [ -n "$skips" ]; then
@@ -297,7 +297,7 @@ list_crds() {
         ;;
     esac
   # -L: helm's loader follows symlinked dirs such as charts/, so the inventory must too.
-  done < <( (cd "$root" && find -L . -type f 2>/dev/null) | sed 's|^\./||' | sort)
+  done < <( (cd "$root" && find -L . -type f \( -name '*.yaml' -o -name '*.yml' -o -name '*.json' -o -name '*.tgz' \) 2>/dev/null) | sed 's|^\./||' | sort)
   # Archives go second and add to claimed, so an unpacked charts/<dir>/ wins a path both carry.
   while IFS= read -r rel; do
     archive_entries "$rel" "${root}/${rel}" "$side"

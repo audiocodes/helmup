@@ -4,15 +4,15 @@
 # --list-all, --list-recent, --helm-repo <url>, --chart-name <name>, --include-prereleases, --help.
 # Git mode (--repo-path, --clone-repo, --tag, ...) clones or reads a repository on disk and is
 # refused here; run the script itself for it.
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SKILLS="$(cd "$(dirname "$0")/../lib/skills/" && pwd)" || exit 1
 expect_value=false
 for a in "$@"; do
   if [ "$expect_value" = true ]; then expect_value=false; continue; fi
   case "$a" in
     --list-span|--helm-repo|--chart-name) expect_value=true ;;
     --list-span=*|--helm-repo=*|--chart-name=*|--list-all|--list-recent|--include-prereleases|-h|--help) ;;
-    *) echo "helmup-discover: ${a%%=*} is not available here; this command lists Helm-repository versions only (--list-span, --list-all, --list-recent, --helm-repo, --chart-name, --include-prereleases). Run ${ROOT}/lib/skills/helm-chart-discover/scripts/discover.sh for anything else." >&2
+    *) echo "helmup-discover: ${a%%=*} is not available here; this command lists Helm-repository versions only (--list-span, --list-all, --list-recent, --helm-repo, --chart-name, --include-prereleases). Run ${SKILLS}/helm-chart-discover/scripts/discover.sh for anything else." >&2
        exit 1 ;;
   esac
 done
-exec env HELMUP_STANDALONE=1 bash "${ROOT}/lib/skills/helm-chart-discover/scripts/discover.sh" "$@"
+exec env HELMUP_STANDALONE=1 bash "${SKILLS}/helm-chart-discover/scripts/discover.sh" "$@"

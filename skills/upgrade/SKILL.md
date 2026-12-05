@@ -8,8 +8,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "bash"
-          args: ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-hook.sh"]
+          command: "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/guard-hook.sh\""
 ---
 
 # /helmup:upgrade

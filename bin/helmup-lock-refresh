@@ -10,7 +10,7 @@
 # Exit: 0 refreshed, 1 bad argument or helm failed, 3 another dependency changed.
 # Portability: macOS /bin/bash 3.2 + BSD userland.
 set -o pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+LIB="$(cd "$(dirname "$0")/../lib/helmup" && pwd)" || exit 1
 usage() { echo "usage: helmup-lock-refresh --expect <dependency-name> upgrade/helmup/stage/<dir-name>" >&2; exit 1; }
 expect=""
 [ "${1:-}" = "--expect" ] && { expect="${2:-}"; shift 2 || usage; }
@@ -29,7 +29,7 @@ lock_versions() { # Chart.lock -> "name<TAB>version" per dependency
        on && /^ +version:/ { v = $0; sub(/.*version:[ ]*/, "", v); gsub(/["\047]/, "", v); print n "\t" v }' "$1" | sort
 }
 before=$(lock_versions "$dir/Chart.lock")
-helm dependency update "$dir" 2>&1 | bash "${ROOT}/lib/helmup/redact-text.sh" --values "$dir/values.yaml"
+helm dependency update "$dir" 2>&1 | bash "${LIB}/redact-text.sh" --values "$dir/values.yaml"
 rc=${PIPESTATUS[0]}
 [ "$rc" -eq 0 ] || exit 1
 after=$(lock_versions "$dir/Chart.lock")

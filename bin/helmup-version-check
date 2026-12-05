@@ -3,15 +3,15 @@
 # The skill pre-approves this command, so it takes only --dir <chart-dir>, --chart <name> and
 # --format <fmt> (and --help). --git-url / --tag-prefix (a git fallback that clones) are refused here; run
 # the script itself for them.
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SKILLS="$(cd "$(dirname "$0")/../lib/skills/" && pwd)" || exit 1
 expect_value=false
 for a in "$@"; do
   if [ "$expect_value" = true ]; then expect_value=false; continue; fi
   case "$a" in
     --dir|--chart|--format) expect_value=true ;;
     --dir=*|--chart=*|--format=*|-h|--help) ;;
-    *) echo "helmup-version-check: ${a%%=*} is not available here (only --dir, --chart, --format). Run ${ROOT}/lib/skills/helm-version-check/scripts/version-check.sh for anything else." >&2
+    *) echo "helmup-version-check: ${a%%=*} is not available here (only --dir, --chart, --format). Run ${SKILLS}/helm-version-check/scripts/version-check.sh for anything else." >&2
        exit 1 ;;
   esac
 done
-exec env HELMUP_STANDALONE=1 bash "${ROOT}/lib/skills/helm-version-check/scripts/version-check.sh" "$@"
+exec env HELMUP_STANDALONE=1 bash "${SKILLS}/helm-version-check/scripts/version-check.sh" "$@"

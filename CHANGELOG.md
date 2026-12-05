@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- `/helmup:upgrade` registers its hook as one shell string, `bash "${CLAUDE_PLUGIN_ROOT}/hooks/guard-hook.sh"`,
+  instead of `bash` with the path in `args`: the plugin directory does not expand the plugin
+  root in `args`, so it could not read the hook it was checking.
+- `discover.sh` parses helm's JSON with jq instead of inline python3, so the script that fetches
+  from GitHub no longer also runs inline interpreter code (the shape the plugin directory reads as
+  download-and-run). Without jq it uses its grep/awk fallback, which lists successor charts
+  without their versions; `helmup-doctor` now says so when it finds python3 but no jq.
+- The plugin directory read four files as able to reach the plugin's icon. Each now reads only
+  what it needs:
+  - `helmup-crd-delivery` lists only manifests and chart archives
+    (`*.yaml`, `*.yml`, `*.json`, `*.tgz`) instead of every file in a chart;
+  - `helmup-validate` looks for symlinks without walking `<chart>/.`;
+  - the guard knows its helpers by name instead of testing a path it built;
+  - the `bin/` shims find `lib/helmup/` and the skill scripts directly instead of computing the
+    plugin's root.
 - The cluster guard denies with exit code 2 and its reason on stderr, and never writes stdout, so
   it cannot approve a call or change its input. `/helmup:upgrade` now registers
   `hooks/guard-hook.sh`, one line that runs the guard, `hooks/guard-cluster.sh`, with its output

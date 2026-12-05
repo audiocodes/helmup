@@ -37,6 +37,7 @@ if command -v jq >/dev/null 2>&1; then
   say "✓ jq        $(jq --version 2>/dev/null)"
 elif command -v python3 >/dev/null 2>&1 && python3 -c 'import json' >/dev/null 2>&1; then
   say "✓ python3   (used for JSON; jq not found)"
+  echo "! jq        not found — chart version and successor lookups fall back to a weaker parser (brew install jq / apt install jq)"
 else
   bad "✗ jq        neither jq nor python3 found — the safety hook needs one of them (brew install jq / apt install jq)"
 fi

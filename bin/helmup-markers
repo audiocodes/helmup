@@ -8,10 +8,10 @@
 # record writes one file, and --pins-only is the one option it takes with no value.
 # Exit 2 = refused.
 # Portability: macOS /bin/bash 3.2 + BSD userland.
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+LIB="$(cd "$(dirname "$0")/../lib/helmup" && pwd)" || exit 1
 refuse() { echo "helmup-markers: $1" >&2; exit 2; }
 real() { local d; d=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) || return 1; printf '%s/%s' "$d" "$(basename "$1")"; }
-case "${1:-}" in -h|--help|"") exec bash "${ROOT}/lib/helmup/markers.sh" --help ;; esac
+case "${1:-}" in -h|--help|"") exec bash "${LIB}/markers.sh" --help ;; esac
 here=$(pwd -P)
 scratch=$(cd upgrade/helmup 2>/dev/null && pwd -P) || refuse "no ./upgrade/helmup here"
 [ "$scratch" = "$here/upgrade/helmup" ] || refuse "./upgrade/helmup is reached through a symlink"
@@ -43,4 +43,4 @@ for a in "$@"; do
   prev="$a"
 done
 case "$prev" in --old|--new|--user|--from|--to|--prefix) refuse "$prev needs a value" ;; esac
-exec bash "${ROOT}/lib/helmup/markers.sh" "$cmd" "$@"
+exec bash "${LIB}/markers.sh" "$cmd" "$@"

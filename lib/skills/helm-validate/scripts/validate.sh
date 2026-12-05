@@ -268,8 +268,9 @@ if [[ "$DEPS_BUILD" == true ]]; then
   done
 
   # A symlink in the chart could let the build write out of the copy; the CLI refuses it too.
-  _special_entry=$(find "${CHART_DIR}/." ! -type f ! -type d 2>/dev/null | sed -n '1p' || true)
-  _special_entry="${_special_entry#"${CHART_DIR}/./"}"
+  _scan_root="${CHART_DIR%/}"; [[ "$_scan_root" == /* ]] || _scan_root="./${_scan_root}"
+  _special_entry=$(find -H "$_scan_root" -mindepth 1 ! -type f ! -type d 2>/dev/null | sed -n '1p' || true)
+  _special_entry="${_special_entry#"${_scan_root}/"}"
 
   if [[ "$_declares_deps" == true && "$_relative_file_dep" == false && -z "$_special_entry" ]]; then
     DEPS_WORK=$(mktemp -d -t validate-deps.XXXXXX)

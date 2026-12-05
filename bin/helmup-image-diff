@@ -4,7 +4,8 @@
 # values secret (`fail .Values.token`): its whole output goes through the credential redactor,
 # seeded with every values file it renders with (both charts' values.yaml and the subcharts'
 # under charts/, --old-values, --new-values, --fallback-values). The exit code is kept.
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SKILLS="$(cd "$(dirname "$0")/../lib/skills/" && pwd)" || exit 1
+LIB="$(cd "$(dirname "$0")/../lib/helmup" && pwd)" || exit 1
 redact_args=(); prev=""
 for a in "$@"; do
   case "$prev" in
@@ -18,6 +19,6 @@ for a in "$@"; do
   prev="$a"
 done
 set -o pipefail
-env HELMUP_STANDALONE=1 bash "${ROOT}/lib/skills/helm-chart-diff/scripts/image-diff.sh" "$@" 2>&1 \
-  | bash "${ROOT}/lib/helmup/redact-text.sh" "${redact_args[@]}"
+env HELMUP_STANDALONE=1 bash "${SKILLS}/helm-chart-diff/scripts/image-diff.sh" "$@" 2>&1 \
+  | bash "${LIB}/redact-text.sh" "${redact_args[@]}"
 exit "${PIPESTATUS[0]}"

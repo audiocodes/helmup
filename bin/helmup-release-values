@@ -4,6 +4,6 @@
 # Arguments go to `helm get values` (read-only); its YAML is piped straight into
 # values-diff --redact --paths, so unredacted values reach neither the terminal nor a file.
 set -o pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+LIB="$(cd "$(dirname "$0")/../lib/helmup" && pwd)" || exit 1
 case "${1:-}" in ''|-h|--help) echo "usage: helmup-release-values <release> -n <namespace> [--kube-context <ctx>]" >&2; exit 1 ;; esac
-helm get values "$@" -o yaml | bash "${ROOT}/lib/helmup/values-diff.sh" --redact --paths /dev/stdin
+helm get values "$@" -o yaml | bash "${LIB}/values-diff.sh" --redact --paths /dev/stdin

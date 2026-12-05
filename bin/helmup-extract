@@ -6,7 +6,7 @@
 # in a repository on disk). Run the script itself for those.
 # --output-dir (where the chart is written) must resolve, symlinks included, to ./upgrade/helmup
 # or below it, inside this project.
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SKILLS="$(cd "$(dirname "$0")/../lib/skills/" && pwd)" || exit 1
 in_scratch() {
   local scratch dir
   scratch=$(cd upgrade/helmup 2>/dev/null && pwd -P) || return 1
@@ -29,8 +29,8 @@ for a in "$@"; do
     --output-dir=*) in_scratch "${a#--output-dir=}" || refuse_out "${a#--output-dir=}" ;;
     --chart-name=*|--chart-version=*|--helm-repo=*|-h|--help) ;;
     *)
-      echo "helmup-extract: ${a%%=*} is not available here; this command extracts from a Helm repository only (--chart-name, --chart-version, --helm-repo, --output-dir). Run ${ROOT}/lib/skills/helm-chart-extract/scripts/extract.sh for anything else." >&2
+      echo "helmup-extract: ${a%%=*} is not available here; this command extracts from a Helm repository only (--chart-name, --chart-version, --helm-repo, --output-dir). Run ${SKILLS}/helm-chart-extract/scripts/extract.sh for anything else." >&2
       exit 1 ;;
   esac
 done
-exec env HELMUP_STANDALONE=1 bash "${ROOT}/lib/skills/helm-chart-extract/scripts/extract.sh" "$@"
+exec env HELMUP_STANDALONE=1 bash "${SKILLS}/helm-chart-extract/scripts/extract.sh" "$@"

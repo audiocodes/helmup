@@ -4,11 +4,11 @@
 # redacts, and reads only piped input: /dev/stdin or /dev/fd/N, and only when it really IS a pipe
 # (| or a process substitution), not a descriptor or stdin redirected from a file.
 # Run the script itself for raw output or a named file.
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+LIB="$(cd "$(dirname "$0")/../lib/helmup" && pwd)" || exit 1
 prev=""; paths=false
 for a in "$@"; do
   if [ "$a" = "--lines" ]; then
-    echo "helmup-values-diff: --lines reads any named file and is not run through this shim. Run ${ROOT}/lib/helmup/values-diff.sh for it." >&2
+    echo "helmup-values-diff: --lines reads any named file and is not run through this shim. Run ${LIB}/values-diff.sh for it." >&2
     exit 1
   fi
   [ "$a" = "--paths" ] && paths=true
@@ -19,13 +19,13 @@ for a in "$@"; do
           echo "helmup-values-diff: --paths ${a} is not a pipe here (a file was redirected into it); pipe the values in instead." >&2
           exit 1
         fi ;;
-      *) echo "helmup-values-diff: --paths reads only piped input here (/dev/stdin or <(...)), not ${a}. Run ${ROOT}/lib/helmup/values-diff.sh for a named file." >&2
+      *) echo "helmup-values-diff: --paths reads only piped input here (/dev/stdin or <(...)), not ${a}. Run ${LIB}/values-diff.sh for a named file." >&2
          exit 1 ;;
     esac
   fi
   prev="$a"
 done
 if [ "$paths" = true ]; then
-  exec bash "${ROOT}/lib/helmup/values-diff.sh" "$@" --redact
+  exec bash "${LIB}/values-diff.sh" "$@" --redact
 fi
-exec bash "${ROOT}/lib/helmup/values-diff.sh" "$@"
+exec bash "${LIB}/values-diff.sh" "$@"

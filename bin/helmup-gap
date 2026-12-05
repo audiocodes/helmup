@@ -2,10 +2,10 @@
 # helmup-gap — helmup shim; runs lib/helmup/gap.sh with the caller's arguments and cwd.
 # The skill pre-approves this command, so it reads only a chart index it fetches itself: --listing,
 # which reads a named file, is refused here. Run lib/helmup/gap.sh for that.
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+LIB="$(cd "$(dirname "$0")/../lib/helmup" && pwd)" || exit 1
 for a in "$@"; do
   case "$a" in
-    --listing|--listing=*) echo "helmup-gap: --listing is not accepted here; run ${ROOT}/lib/helmup/gap.sh for a listing file." >&2; exit 1 ;;
+    --listing|--listing=*) echo "helmup-gap: --listing is not accepted here; run ${LIB}/gap.sh for a listing file." >&2; exit 1 ;;
   esac
 done
-exec env HELMUP_STANDALONE=1 bash "${ROOT}/lib/helmup/gap.sh" "$@"
+exec env HELMUP_STANDALONE=1 bash "${LIB}/gap.sh" "$@"

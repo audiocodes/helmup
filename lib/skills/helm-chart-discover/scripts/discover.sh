@@ -464,22 +464,9 @@ _helm_search_json() {
 _helm_versions_stream() {
   local json="$1"
   local want="${2:-$HELM_REPO_NAME}/${3:-$CHART_NAME}"
-  if command -v python3 >/dev/null 2>&1; then
-    python3 -c '
-import sys, json
-want = sys.argv[1]
-try:
-    data = json.load(sys.stdin)
-except Exception:
-    sys.exit(1)
-for e in data:
-    if e.get("name") != want:
-        continue
-    cv = e.get("version", "")
-    if not cv:
-        continue
-    print("%s\t%s" % (cv, e.get("app_version", "")))
-' "$want" <<< "$json" 2>/dev/null && return 0
+  if command -v jq >/dev/null 2>&1; then
+    jq -r --arg w "$want" '.[] | select(.name == $w and (.version // "") != "")
+      | "\(.version)\t\(.app_version // "")"' <<< "$json" 2>/dev/null && return 0
   fi
   # Fallback: split into objects, keep only our exact alias/chart, extract fields.
   # NOTE: the object split breaks if a chart description contains a '}' — a
@@ -977,48 +964,19 @@ search_same_repo() {
     return 0
   fi
 
-  if command -v python3 >/dev/null 2>&1; then
-    python3 -c '
-import sys, json
-
-data = json.load(sys.stdin)
-chart_name = sys.argv[1]
-repo_alias = sys.argv[2]
-prefix = f"{repo_alias}/"
-
-candidates = []
-for e in data:
-    full_name = e.get("name", "")
-    # This function searches THE SAME repo, so an entry from any other alias is out of
-    # scope — and `helm search repo <alias>/` is a fuzzy keyword match, so foreign aliases
-    # do come back. Without this, such an entry kept its full "other-alias/chart" string as
-    # its name (the old removeprefix fallback), still passed the chart-name test below, and
-    # was emitted as a candidate whose name was alias-qualified and unusable.
-    if not full_name.startswith(prefix):
-        continue
-    short_name = full_name[len(prefix):]
-    # Skip the deprecated chart itself
-    if short_name == chart_name:
-        continue
-    # Match charts whose name contains the chart name (e.g., <chart-name>-operator contains <chart-name>)
-    if chart_name not in short_name:
-        continue
-    # Skip charts that are themselves deprecated
-    desc = e.get("description", "")
-    if "DEPRECATED" in desc.upper() and desc.upper().startswith("DEPRECATED"):
-        continue
-    candidates.append({
-        "name": short_name,
-        "chartVersion": e.get("version", ""),
-        "appVersion": e.get("app_version", ""),
-        "description": desc[:120]
-    })
-
-json.dump(candidates, sys.stdout, indent=2)
-' "$chart_name" "$repo_alias" <<< "$all_charts" 2>/dev/null || echo "[]"
+  if command -v jq >/dev/null 2>&1; then
+    # Only entries under this alias: `helm search repo <alias>/` is a fuzzy keyword match, so
+    # other aliases come back too, and their names would be unusable here.
+    jq --arg c "$chart_name" --arg p "${repo_alias}/" '[.[]
+      | select((.name // "") | startswith($p))
+      | (.name | ltrimstr($p)) as $n
+      | select($n != $c and ($n | contains($c)))
+      | select((.description // "") | ascii_upcase | startswith("DEPRECATED") | not)
+      | {name: $n, chartVersion: (.version // ""), appVersion: (.app_version // ""),
+         description: ((.description // "") | .[:120])}]' <<< "$all_charts" 2>/dev/null || echo "[]"
   else
-    # Fallback without python3: names only, but the SAME JSON shape as the python path, so the
-    # caller counts and prints it without python. Same alias scoping: only entries under this
+    # Fallback without jq: names only, but the SAME JSON shape as the jq path, so the
+    # caller counts and prints it without jq. Same alias scoping: only entries under this
     # alias, and never the deprecated chart itself. Chart names are [a-z0-9-], safe in JSON.
     # Alias and chart reach awk through ENVIRON, as data: never spliced into a sed or awk program.
     { printf '%s' "$all_charts" | grep -oE '[{][^}]+[}]' || true; } \
@@ -1030,7 +988,7 @@ json.dump(candidates, sys.stdout, indent=2)
             if (substr(nm, 1, length(p)) != p) next
             nm = substr(nm, length(p) + 1)
             if (nm == c || index(nm, c) == 0) next
-            # As in the python path: a description starting with DEPRECATED is no successor.
+            # As in the jq path: a description starting with DEPRECATED is no successor.
             if (match($0, /"description"[[:space:]]*:[[:space:]]*"/) && toupper(substr($0, RSTART + RLENGTH, 10)) == "DEPRECATED") next
             printf "%s{\"name\": \"%s\", \"chartVersion\": \"\", \"appVersion\": \"\", \"description\": \"\"}", (n++ ? ", " : "["), nm
           }
@@ -1246,15 +1204,9 @@ discover_successor() {
   if [[ "$candidate_count" -gt 0 ]]; then
     echo "Found ${candidate_count} related chart(s) in the same repo:"
     echo ""
-    if command -v python3 >/dev/null 2>&1; then
-      python3 -c '
-import sys, json
-data = json.load(sys.stdin)
-for c in data:
-    print(f"  {c[\"name\"]:<30s}  chart={c[\"chartVersion\"]:<10s}  app={c[\"appVersion\"]}")
-    if c.get("description"):
-        print(f"    {c[\"description\"]}")
-' <<< "$candidates" 2>/dev/null
+    if command -v jq >/dev/null 2>&1; then
+      jq -r '.[] | "  \(.name | . + (" " * ([30 - length, 0] | max)))  chart=\(.chartVersion | . + (" " * ([10 - length, 0] | max)))  app=\(.appVersion)",
+        (select((.description // "") != "") | "    \(.description)")' <<< "$candidates" 2>/dev/null
     else
       printf '%s' "$candidates" | grep -oE '"name": "[^"]*"' | sed -E 's/"name": "([^"]*)"/  \1/'
     fi
