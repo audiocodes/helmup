@@ -9,7 +9,7 @@ hooks:
       hooks:
         - type: command
           command: "bash"
-          args: ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-cluster.sh"]
+          args: ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-hook.sh"]
 ---
 
 # /helmup:upgrade

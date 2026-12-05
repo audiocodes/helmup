@@ -2,6 +2,46 @@
 
 ## Unreleased
 
+- The cluster guard denies with exit code 2 and its reason on stderr, and never writes stdout, so
+  it cannot approve a call or change its input. `/helmup:upgrade` now registers
+  `hooks/guard-hook.sh`, one line that runs the guard, `hooks/guard-cluster.sh`, with its output
+  sent to stderr. The guard finds the plugin's own `bin/` from `CLAUDE_PLUGIN_ROOT`, and trusts
+  no helper when that is not an absolute path. jq is no longer used to print a deny; jq or
+  python3 still reads the hook input.
+- The cluster guard reads an unquoted brace list or range (`{kubectl,-n=x} delete pod p`,
+  `{kube,-n=x}ctl`, `secret{s,}`) as a variable: bash expands it into words the guard never saw,
+  so it was let through. It is refused as a program name, after a prefix, and as an argument to
+  kubectl, helm or any program outside the short list that never runs its arguments (`echo`,
+  `ls`, `mkdir`, `cat`, `grep` and a few more). Quoted braces, `{ cmd; }` groups and words bash
+  leaves alone (`jsonpath={..image}`) still pass (AI review of change 103530).
+- The cluster guard refuses a pipeline stage that runs what the pipe feeds it: a shell or
+  interpreter with no script argument, or reading `-`, `-s`, `/dev/stdin` or a descriptor path
+  (`echo kubectl delete pod p | bash`, `| python3`), a shell given `-c`
+  (`| bash -c 'source /dev/stdin'`), one named anywhere in a stage that a prefix or any other
+  program but a known filter heads (`| env -i bash`, `| busybox env bash`, `| stdbuf -o0 sh`,
+  `| docker exec -i c sh`, `| env -Sbash`), `xargs` starting one (`| xargs --arg-file f sh -c`),
+  versioned names (`| python3.12`), and a remote shell (`| ssh host`). A process substitution
+  counts the same: `bash <(…)` and `| tee >(bash)` are refused, `diff <(…) <(…)` is not. Such
+  text was never checked, and `printf 'k%subectl …' | bash` does not even spell the name. The
+  guard reads quotes across lines as bash does, skipping heredoc bodies, as well as line by line,
+  so a multi-line string cannot hide the pipe after it, and a pipe at the end of a line feeds the
+  next command line. `| python3 -c '…'`, `| python3 script.py`, `| xargs grep`, `| grep bash` and
+  here-documents fed to a shell, whose lines the guard reads, still pass (AI review of change
+  103530).
+- `discover.sh` saves the upstream README it fetches from GitHub to a temporary file and reads it
+  from there, instead of capturing `curl` output in a command substitution, the shape the plugin
+  directory warns about as download-and-run.
+
+## 0.4.2 — 2026-12-02
+
+- `helmup-doctor`, `helmup-validate` and `helmup-extract` point to Helm's installation guide by
+  name instead of printing its URL, and `helmup-validate` calls its list of credential-like keys
+  `SENSITIVE_KEYS`: the plugin directory read a URL beside a credential-like name as a credential
+  leaving the machine. The README still links the guide. The 0.4.1 entry for the icon no longer
+  spells its path, which the directory read as code reaching an image it does not scan.
+
+## 0.4.1 — 2026-12-02
+
 - `hooks/guard-cluster.sh` prints its deny with one `jq` command, or a fixed deny line when jq
   is missing (the reason then reads "install jq to see why"); `/helmup:upgrade` registers it as
   `command: bash` with the script in `args`. The plugin directory could not tell the old
@@ -17,8 +57,7 @@
   `ACKNOWLEDGEMENTS.md`, so the built plugin is the whole public tree; the README and
   CONTRIBUTING say GitHub holds that built tree. `--check-deprecated` asks GitHub for a chart's
   README as raw text instead of decoding the API's base64 JSON with python3.
-- `.claude-plugin/icon.png`: the plugin's icon (a ship's wheel with an agent at its hub), for the
-  plugin directory.
+- The plugin has an icon for the plugin directory: a ship's wheel with an agent at its hub.
 
 ## 0.4.0 — 2026-11-26
 

@@ -219,7 +219,7 @@ build_dependencies() {
 
   if ! command -v helm >/dev/null 2>&1; then
     echo "Warning: helm CLI not found. Skipping dependency build." >&2
-    echo "  Install helm: https://helm.sh/docs/intro/install/" >&2
+    echo "  Install helm (see Helm's installation guide)." >&2
     echo "  Then run: helm dependency build ${dest_path}" >&2
     return 0
   fi

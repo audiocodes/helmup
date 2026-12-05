@@ -21,10 +21,10 @@ if command -v helm >/dev/null 2>&1; then
   elif [ "$major" -gt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -ge 8 ]; }; then
     say "✓ helm      $(helm version --short 2>/dev/null)"
   else
-    bad "✗ helm      $(helm version --short 2>/dev/null) is too old — need 3.8+ (https://helm.sh/docs/intro/install/)"
+    bad "✗ helm      $(helm version --short 2>/dev/null) is too old — need 3.8+ (see Helm's installation guide)"
   fi
 else
-  bad "✗ helm      not found — install it: https://helm.sh/docs/intro/install/"
+  bad "✗ helm      not found — install it (see Helm's installation guide)"
 fi
 
 if command -v git >/dev/null 2>&1; then

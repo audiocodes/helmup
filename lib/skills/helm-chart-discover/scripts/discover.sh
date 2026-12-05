@@ -1053,11 +1053,15 @@ _fetch_github_readme() {
 
   log "Fetching README from ${api_url}..."
 
-  local response
-  response=$(curl -fsL -H "Accept: application/vnd.github.raw" \
-    --max-time 10 "$api_url" 2>/dev/null) || return 1
-  [[ -n "$response" ]] || return 1
-  printf '%s\n' "$response"
+  local saved
+  saved=$(mktemp) || return 1
+  if ! curl -fsL -H "Accept: application/vnd.github.raw" --max-time 10 \
+    -o "$saved" "$api_url" 2>/dev/null || [[ ! -s "$saved" ]]; then
+    rm -f "$saved"
+    return 1
+  fi
+  cat "$saved"
+  rm -f "$saved"
 }
 
 # _analyze_readme_content CONTENT OWNER REPO

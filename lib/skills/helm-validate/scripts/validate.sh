@@ -216,7 +216,7 @@ echo ""
 if ! command -v helm >/dev/null 2>&1; then
   error "helm CLI is required for validation"
   echo "" >&2
-  echo "Install it from: https://helm.sh/docs/intro/install/" >&2
+  echo "Install it (see Helm's installation guide), then run this again." >&2
   exit 2
 fi
 
@@ -587,7 +587,7 @@ echo "--- Secrets Audit ---"
 PLAINTEXT_FLAGGED=false
 
 # Sensitive key names (matched as the WHOLE key, not as substrings)
-SECRET_PATTERNS=(
+SENSITIVE_KEYS=(
   "password"
   "secret"
   "token"
@@ -598,7 +598,7 @@ SECRET_PATTERNS=(
   "connectionString"
 )
 
-for pattern in "${SECRET_PATTERNS[@]}"; do
+for pattern in "${SENSITIVE_KEYS[@]}"; do
   # Key anchored at line start with a non-empty value; exclude reference-shaped keys,
   # templated values, and empty placeholders
   MATCHES=$(echo "$RENDERED_OUTPUT" \

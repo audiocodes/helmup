@@ -1,6 +1,6 @@
 {
   "name": "helmup",
-  "version": "0.4.0",
+  "version": "0.4.2",
   "description": "Upgrade a Helm wrapper chart with one command: find the new version, migrate your values, validate, confirm once, done. Reads your cluster read-only when connected; never changes it.",
   "author": { "name": "The helmup authors" },
   "license": "Apache-2.0",
