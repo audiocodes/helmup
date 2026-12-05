@@ -1,6 +1,6 @@
 {
   "source": "helmup",
-  "rev": "c0cff00fb3ebe1a9cecbb6364c80cf837e007462",
-  "version": "0.4.2",
-  "digest": "sha256:6997b714ef3037e638ccd428c57247a314fa5f942daf539b8ef537d8eaf4aab7"
+  "rev": "dc9b0a752429fcee488e034503e1ae68c8d885e0",
+  "version": "0.4.3",
+  "digest": "sha256:21d28b7683207c5b99845884960eb5a11a1d27a45f6496e85565f9a5f4ed89f8"
 }

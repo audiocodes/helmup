@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.3 — 2026-12-05
+
 - `/helmup:upgrade` registers its hook as one shell string, `bash "${CLAUDE_PLUGIN_ROOT}/hooks/guard-hook.sh"`,
   instead of `bash` with the path in `args`: the plugin directory does not expand the plugin
   root in `args`, so it could not read the hook it was checking.
